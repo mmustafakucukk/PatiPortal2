@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PatiPortal – Hayvanseverlerden hayvanseverlere</title>
+  <meta name="description" content="Yuva arayan hayvanları keşfet, sahiplendirmek istediğin hayvanlar için ücretsiz ilan oluştur.">
+  <meta name="theme-color" content="#1F5F5B">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PatiPortal">
+  <meta property="og:locale" content="tr_TR">
+  <meta property="og:title" content="PatiPortal – Hayvanseverlerden hayvanseverlere">
+  <meta property="og:description" content="Yuva arayan hayvanları keşfet, sahiplendirmek istediğin hayvanlar için ücretsiz ilan oluştur.">
+  <meta property="og:image" content="/static/img/apple-touch-icon.png">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Nunito:wght@800&display=swap">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<noscript>
+  <div style="padding:16px;background:#FCE9D2;color:#8A4B0F;text-align:center;font-family:system-ui,sans-serif">PatiPortal'ı kullanmak için tarayıcında JavaScript'in açık olması gerekir.</div>
+</noscript>
+<div id="ust-menu"></div>
+
+<main id="icerik">
+  <section class="giris" aria-labelledby="giris-baslik">
+    <div class="konteyner giris-ic">
+      <div>
+        <h1 id="giris-baslik">Hayvanseverlerden hayvanseverlere</h1>
+        <p class="giris-aciklama">Yuva arayan hayvanları keşfet, sahiplendirmek istediğin hayvanlar için ilan oluştur!</p>
+        <div class="satir">
+          <a class="btn btn-ana btn-buyuk" href="/hayvanlar.html">Hayvanları gör</a>
+          <a class="btn btn-cerceve btn-buyuk" href="/ilan-ver.html">İlan ver</a>
+        </div>
+      </div>
+      <figure class="giris-foto">
+        <img id="giris-foto" src="/static/img/anasayfa-kediler.jpg" data-yedek="https://catrescues.org/wp-content/uploads/AllysKittensAdjusted.jpg" alt="Yan yana duran yavru kediler" width="1200" height="800" referrerpolicy="no-referrer" fetchpriority="high">
+      </figure>
+    </div>
+  </section>
+
+  <section class="konteyner" aria-label="Sayılarla PatiPortal">
+    <ul class="sayac-seridi" id="sayaclar" aria-live="polite"></ul>
+  </section>
+
+  <section class="bolum" aria-labelledby="acil-baslik" id="acil-bolum" hidden>
+    <div class="konteyner">
+      <div class="bolum-baslik">
+        <div>
+          <h2 id="acil-baslik">Acil yuva arayanlar</h2>
+        </div>
+        <a class="baglanti" href="/hayvanlar.html?acil=1">Tümünü gör</a>
+      </div>
+      <div class="izgara" id="acil-ilanlar"></div>
+    </div>
+  </section>
+
+  <section class="bolum" aria-labelledby="hayvanlar-baslik">
+    <div class="konteyner">
+      <div class="bolum-baslik">
+        <div>
+          <h2 id="hayvanlar-baslik">Yuva arayan hayvanlar</h2>
+        </div>
+        <a class="baglanti" href="/hayvanlar.html" id="tumunu-gor">Tümünü gör</a>
+      </div>
+      <div class="izgara" id="one-cikanlar"></div>
+    </div>
+  </section>
+
+  <section class="bolum" aria-labelledby="adim-baslik">
+    <div class="konteyner">
+      <h2 id="adim-baslik" class="adim-baslik">3 adımda yeni yuva</h2>
+      <ol class="adim-seridi">
+        <li>
+          <span class="adim-no" aria-hidden="true">1</span>
+          <div>
+            <h3>İlan ver ya da hayvan seç</h3>
+            <p>Fotoğrafını ekle, ilanın hemen yayına girsin. Sahiplenmek istiyorsan listeden seç.</p>
+          </div>
+        </li>
+        <li>
+          <span class="adim-no" aria-hidden="true">2</span>
+          <div>
+            <h3>Mesajlaş, buluşma ayarla</h3>
+            <p>Site içinden yazış, sohbetten buluşma öner.</p>
+          </div>
+        </li>
+        <li>
+          <span class="adim-no" aria-hidden="true">3</span>
+          <div>
+            <h3>Teslim et, teslim al</h3>
+            <p>Buluşmadan sonra sohbetteki düğmeyle teslimi onaylayın. Hepsi bu kadar.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="ucretsiz-bandi" aria-labelledby="ucretsiz-baslik">
+    <div class="konteyner ucretsiz-bandi-ic">
+      <svg class="ucretsiz-bandi-ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-9.3-9.2C1.5 7.5 3.8 4.5 7 4.5c2 0 3.3 1.1 5 3 1.7-1.9 3-3 5-3 3.2 0 5.5 3 4.3 6.3C19.5 15.4 12 20 12 20z"/></svg>
+      <h2 id="ucretsiz-baslik">Sahiplendirme ücretsizdir</h2>
+      <p>Hayvan satışı, ücret ve kapora isteyen ilanlar yasaktır. Böyle bir ilan görürsen şikayet et.</p>
+      <p class="ucretsiz-bandi-baglantilar"><a href="/kurallar.html">Topluluk kuralları</a><span aria-hidden="true">·</span><a href="/yardim.html">Yardım</a><span aria-hidden="true">·</span><a href="/iletisim.html">İletişim</a></p>
+    </div>
+  </section>
+</main>
+
+<div id="alt-bilgi"></div>
+<script type="module" src="/static/js/sayfalar/anasayfa.js"></script>
+</body>
+</html>
