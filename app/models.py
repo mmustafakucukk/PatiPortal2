@@ -773,7 +773,12 @@ class SahiplendirmeGuncellemesi(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     kayit_id = db.Column(
-        db.Integer, db.ForeignKey("sahiplendirme_kayitlari.id", ondelete="CASCADE"),
+        db.Integer,
+        # Otomatik ad 64 karakter olurdu (PostgreSQL sınırı 63); kısa ad elle verildi.
+        db.ForeignKey(
+            "sahiplendirme_kayitlari.id", ondelete="CASCADE",
+            name="fk_sahiplendirme_guncellemeleri_kayit_id",
+        ),
         nullable=False, index=True,
     )
     yazan_id = _kullanici_fk("SET NULL")

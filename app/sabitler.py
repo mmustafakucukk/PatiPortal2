@@ -243,6 +243,7 @@ class Islem(StrEnum):
     BULUSMA_ONERILDI = "bulusma_onerildi"
     BULUSMA_YANITLANDI = "bulusma_yanitlandi"
     MESAJLAR_SILINDI = "mesajlar_silindi"              # saklama süresi doldu
+    KVKK_TEMIZLIGI = "kvkk_temizligi"                  # scripts/kvkk_temizlik.py çalıştı
 
     # Moderasyon
     SIKAYET_OLUSTURULDU = "sikayet_olusturuldu"
