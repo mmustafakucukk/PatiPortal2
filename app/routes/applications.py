@@ -1,16 +1,19 @@
 """
-Sahiplendirme başvuruları – Bölüm 3 (API.md bölüm 5)
+Sahiplendirme başvuruları – PatiPortal 2
 
-POST /api/applications                Giriş yapmış    Yeni sahiplenme başvurusu
-GET  /api/applications/me             Giriş yapmış    Kullanıcının kendi başvuruları
-GET  /api/applications                Görevli (kurum) Kurumun başvurularını listeler (?durum, ?animal_id)
-GET  /api/applications/<id>           Görevli (kurum) Başvuru detayı (iletişim/telefon dahil)
-PUT  /api/applications/<id>/onayla    Görevli (kurum) Başvuruyu onaylar, diğerlerini otomatik reddeder
-PUT  /api/applications/<id>/reddet    Görevli (kurum) Başvuruyu opsiyonel notla reddeder
+POST /api/applications                  Doğrulanmış kull.  Yeni başvuru oluşturur
+GET  /api/applications/giden            Giriş yapmış       Kullanıcının yaptığı başvurular (alias: /me)
+GET  /api/applications/gelen            Giriş yapmış       Kullanıcının ilanlarına gelen başvurular
+GET  /api/applications/<id>             Taraf / Moderatör  Başvuru detayı (telefon yalnızca onay sonrası)
+PUT  /api/applications/<id>/onayla      İlan sahibi        Başvuruyu onaylar, ilanı rezerve yapar
+PUT  /api/applications/<id>/reddet      İlan sahibi        Başvuruyu reddeder
+PUT  /api/applications/<id>/geri-cek    Başvuran           Başvuruyu geri çeker
 """
 
 from flask import Blueprint, request
+from flask_login import current_user
 
+from app.extensions import limiter
 from app.schemas.application import (
     BasvuruFiltreSemasi,
     BasvuruOlusturSemasi,
@@ -18,56 +21,66 @@ from app.schemas.application import (
 )
 from app.schemas.ortak import dogrula, sorgu_parametreleri
 from app.services import basvuru_servisi
-from app.utils.decorators import giris_gerekli, gorevli_gerekli
+from app.utils.decorators import dogrulanmis_kullanici, giris_gerekli
 from app.utils.responses import basarili_yanit
 
 applications_bp = Blueprint("applications", __name__, url_prefix="/api/applications")
 
 
 @applications_bp.post("")
-@giris_gerekli
+@dogrulanmis_kullanici
+@limiter.limit("20 per hour")
 def basvuru_olustur():
     veri = dogrula(BasvuruOlusturSemasi, request.get_json(silent=True))
     basvuru = basvuru_servisi.basvuru_olustur(veri)
-    return basarili_yanit(basvuru_servisi.basvuru_sozluge_cevir(basvuru), 201)
+    return basarili_yanit(basvuru_servisi.basvuru_sozluge_cevir(basvuru, current_user.id), 201)
 
 
+@applications_bp.get("/giden")
 @applications_bp.get("/me")
 @giris_gerekli
-def benim_basvurularim():
-    basvurular = basvuru_servisi.benim_basvurularim()
+def giden_basvurular():
+    filtre = dogrula(BasvuruFiltreSemasi, sorgu_parametreleri(request.args))
+    basvurular = basvuru_servisi.giden_basvurular(filtre)
     return basarili_yanit(
-        [basvuru_servisi.basvuru_sozluge_cevir(b) for b in basvurular]
+        [basvuru_servisi.basvuru_sozluge_cevir(b, current_user.id) for b in basvurular]
     )
 
 
-@applications_bp.get("")
-@gorevli_gerekli
-def basvuru_listele():
+@applications_bp.get("/gelen")
+@giris_gerekli
+def gelen_basvurular():
     filtre = dogrula(BasvuruFiltreSemasi, sorgu_parametreleri(request.args))
-    basvurular = basvuru_servisi.basvuru_listesi(filtre)
+    basvurular = basvuru_servisi.gelen_basvurular(filtre)
     return basarili_yanit(
-        [basvuru_servisi.basvuru_sozluge_cevir(b, iletisim=False) for b in basvurular]
+        [basvuru_servisi.basvuru_sozluge_cevir(b, current_user.id) for b in basvurular]
     )
 
 
 @applications_bp.get("/<int:basvuru_id>")
-@gorevli_gerekli
+@giris_gerekli
 def basvuru_detay(basvuru_id):
     basvuru = basvuru_servisi.basvuru_detay(basvuru_id)
-    return basarili_yanit(basvuru_servisi.basvuru_sozluge_cevir(basvuru, iletisim=True))
+    return basarili_yanit(basvuru_servisi.basvuru_sozluge_cevir(basvuru, current_user.id))
 
 
 @applications_bp.put("/<int:basvuru_id>/onayla")
-@gorevli_gerekli
+@dogrulanmis_kullanici
 def basvuru_onayla(basvuru_id):
     basvuru = basvuru_servisi.basvuru_onayla(basvuru_id)
-    return basarili_yanit(basvuru_servisi.basvuru_sozluge_cevir(basvuru, iletisim=True))
+    return basarili_yanit(basvuru_servisi.basvuru_sozluge_cevir(basvuru, current_user.id))
 
 
 @applications_bp.put("/<int:basvuru_id>/reddet")
-@gorevli_gerekli
+@dogrulanmis_kullanici
 def basvuru_reddet(basvuru_id):
     veri = dogrula(BasvuruReddetSemasi, request.get_json(silent=True) or {})
     basvuru = basvuru_servisi.basvuru_reddet(basvuru_id, veri)
-    return basarili_yanit(basvuru_servisi.basvuru_sozluge_cevir(basvuru, iletisim=True))
+    return basarili_yanit(basvuru_servisi.basvuru_sozluge_cevir(basvuru, current_user.id))
+
+
+@applications_bp.put("/<int:basvuru_id>/geri-cek")
+@giris_gerekli
+def basvuru_geri_cek(basvuru_id):
+    basvuru = basvuru_servisi.basvuru_geri_cek(basvuru_id)
+    return basarili_yanit(basvuru_servisi.basvuru_sozluge_cevir(basvuru, current_user.id))

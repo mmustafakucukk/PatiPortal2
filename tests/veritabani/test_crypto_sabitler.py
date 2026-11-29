@@ -12,7 +12,7 @@ from app.utils import crypto
 
 def _uygulama(**ayar):
     app = Flask("crypto_testi")
-    app.config.update(SECRET_KEY="test", FERNET_KEY=None, **ayar)
+    app.config.update({"SECRET_KEY": "test", "FERNET_KEY": None, **ayar})
     return app
 
 

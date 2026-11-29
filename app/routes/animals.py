@@ -1,70 +1,100 @@
 """
-Hayvanlar – Bölüm 4 (API.md 8.1)
+İlan (hayvan) uç noktaları – PatiPortal 2
 
-GET    /api/animals               Herkes   Liste (filtre + sayfalama)
-GET    /api/animals/<id>          Herkes   Detay (fotoğraflarla)
-POST   /api/animals               Görevli  Ekleme (hızlı ekleme: ad, tur_id, cinsiyet)
-PUT    /api/animals/<id>          Görevli  Güncelleme (sadece gönderilen alanlar)
-PATCH  /api/animals/<id>/durum    Görevli  Sadece durumu değiştirir
-DELETE /api/animals/<id>          Görevli  Silme (fotoğraf dosyaları da silinir)
+GET    /api/animals              Herkes               Yayındaki ilanları filtreler/listeler
+GET    /api/animals/benim        Giriş yapmış         Kullanıcının kendi ilanları (tüm durumlar)
+GET    /api/animals/<id>         Herkes               İlan detayı
+POST   /api/animals              Doğrulanmış kull.    Yeni ilan oluşturur (taslak veya yayın/onay)
+PUT    /api/animals/<id>         İlan sahibi          İlanı günceller
+POST   /api/animals/<id>/yayinla İlan sahibi          Taslak/reddedilmiş ilanı yayına gönderir
+POST   /api/animals/<id>/kapat   İlan sahibi          İlanı kapatır
+POST   /api/animals/<id>/yenile  İlan sahibi          İlan süresini 60 gün uzatır
+DELETE /api/animals/<id>         İlan sahibi          Başvurusu/konuşması yoksa kalıcı siler
 """
 
 from flask import Blueprint, request
 from flask_login import current_user
 
-from app.schemas.animal import DurumSemasi, HayvanFiltreSemasi, HayvanSemasi
+from app.schemas.animal import HayvanFiltreSemasi, HayvanSemasi
 from app.schemas.ortak import dogrula, sorgu_parametreleri
 from app.services import hayvan_servisi
-from app.utils.decorators import ROL_ADMIN, ROL_GOREVLI, gorevli_gerekli
+from app.utils.decorators import dogrulanmis_kullanici, giris_gerekli
 from app.utils.responses import basarili_yanit
 
 animals_bp = Blueprint("animals", __name__, url_prefix="/api/animals")
 
 
-def _gorevli_mi():
-    return current_user.is_authenticated and current_user.rol in (ROL_GOREVLI, ROL_ADMIN)
-
-
 @animals_bp.get("")
-def hayvan_listesi():
+def hayvan_listele():
     filtre = dogrula(HayvanFiltreSemasi, sorgu_parametreleri(request.args))
-    return basarili_yanit(hayvan_servisi.hayvan_listesi(filtre, gorevli=_gorevli_mi()))
+    moderator_mu = current_user.is_authenticated and current_user.moderator_mu
+    return basarili_yanit(hayvan_servisi.hayvan_listesi(filtre, moderator_mu=moderator_mu))
+
+
+@animals_bp.get("/benim")
+@giris_gerekli
+def benim_ilanlarim():
+    filtre = dogrula(HayvanFiltreSemasi, sorgu_parametreleri(request.args))
+    return basarili_yanit(hayvan_servisi.benim_ilanlarim(filtre))
 
 
 @animals_bp.get("/<int:hayvan_id>")
-def hayvan_detayi(hayvan_id):
+def hayvan_detay(hayvan_id):
     hayvan = hayvan_servisi.hayvani_yukle(hayvan_id)
     return basarili_yanit(hayvan_servisi.hayvan_detayi(hayvan))
 
 
 @animals_bp.post("")
-@gorevli_gerekli
+@dogrulanmis_kullanici
 def hayvan_ekle():
     veri = dogrula(HayvanSemasi, request.get_json(silent=True))
     hayvan = hayvan_servisi.hayvan_ekle(veri)
-    return basarili_yanit(hayvan_servisi.hayvan_detayi(hayvan), 201)
+    return basarili_yanit(
+        hayvan_servisi.hayvanlari_sozluge_cevir([hayvan], detay=True, sahip_gorunumu=True)[0],
+        201,
+    )
 
 
 @animals_bp.put("/<int:hayvan_id>")
-@gorevli_gerekli
+@dogrulanmis_kullanici
 def hayvan_guncelle(hayvan_id):
     hayvan = hayvan_servisi.hayvani_yukle(hayvan_id)
     degisiklikler = dogrula(HayvanSemasi, request.get_json(silent=True), kismi=True)
     hayvan = hayvan_servisi.hayvan_guncelle(hayvan, degisiklikler)
-    return basarili_yanit(hayvan_servisi.hayvan_detayi(hayvan))
+    return basarili_yanit(
+        hayvan_servisi.hayvanlari_sozluge_cevir([hayvan], detay=True, sahip_gorunumu=True)[0]
+    )
 
 
-@animals_bp.patch("/<int:hayvan_id>/durum")
-@gorevli_gerekli
-def durum_degistir(hayvan_id):
-    hayvan = hayvan_servisi.hayvani_yukle(hayvan_id)
-    veri = dogrula(DurumSemasi, request.get_json(silent=True))
-    hayvan = hayvan_servisi.durum_guncelle(hayvan, veri["durum"])
-    return basarili_yanit({"id": hayvan.id, "durum": hayvan.durum})
+@animals_bp.post("/<int:hayvan_id>/yayinla")
+@dogrulanmis_kullanici
+def ilan_yayinla(hayvan_id):
+    hayvan = hayvan_servisi.ilan_yayinla(hayvan_servisi.hayvani_yukle(hayvan_id))
+    return basarili_yanit(
+        hayvan_servisi.hayvanlari_sozluge_cevir([hayvan], detay=True, sahip_gorunumu=True)[0]
+    )
+
+
+@animals_bp.post("/<int:hayvan_id>/kapat")
+@dogrulanmis_kullanici
+def ilan_kapat(hayvan_id):
+    hayvan = hayvan_servisi.ilan_kapat(hayvan_servisi.hayvani_yukle(hayvan_id))
+    return basarili_yanit(
+        hayvan_servisi.hayvanlari_sozluge_cevir([hayvan], detay=True, sahip_gorunumu=True)[0]
+    )
+
+
+@animals_bp.post("/<int:hayvan_id>/yenile")
+@dogrulanmis_kullanici
+def ilan_yenile(hayvan_id):
+    hayvan = hayvan_servisi.ilan_yenile(hayvan_servisi.hayvani_yukle(hayvan_id))
+    return basarili_yanit(
+        hayvan_servisi.hayvanlari_sozluge_cevir([hayvan], detay=True, sahip_gorunumu=True)[0]
+    )
 
 
 @animals_bp.delete("/<int:hayvan_id>")
-@gorevli_gerekli
+@dogrulanmis_kullanici
 def hayvan_sil(hayvan_id):
     hayvan_servisi.hayvan_sil(hayvan_servisi.hayvani_yukle(hayvan_id))
-    return basarili_yanit()
+    return basarili_yanit({"mesaj": "İlan silindi."})
