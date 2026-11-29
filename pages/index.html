@@ -3,8 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>PatiPortal – Barınak ve kliniklerden hayvan sahiplen</title>
-  <meta name="description" content="Barınak ve kliniklerdeki kedi ve köpekleri tanı, aşı durumlarını gör, sahiplenme başvurusu yap ve acil ihtiyaçlara destek ol.">
+  <title>PatiPortal – Bir dost sahiplen, bir dosta yuva ol</title>
+  <meta name="description" content="Yuva arayan kedi, köpek ve diğer hayvanları keşfet; sahiplenmek istediğin dostla doğrudan iletişime geç. Ücretsiz ilan ver, başvur, mesajlaş.">
+  <meta name="theme-color" content="#1F5F5B">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PatiPortal">
+  <meta property="og:locale" content="tr_TR">
+  <meta property="og:title" content="PatiPortal – Bir dost sahiplen, bir dosta yuva ol">
+  <meta property="og:description" content="Yuva arayan kedi, köpek ve diğer hayvanları keşfet; sahiplenmek istediğin dostla doğrudan iletişime geç. Ücretsiz ilan ver, başvur, mesajlaş.">
+  <meta property="og:image" content="/static/img/apple-touch-icon.png">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/static/img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
@@ -14,18 +22,21 @@
   <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
+<noscript>
+  <div style="padding:16px;background:#FCE9D2;color:#8A4B0F;text-align:center;font-family:system-ui,sans-serif">PatiPortal'ı kullanmak için tarayıcında JavaScript'in açık olması gerekir.</div>
+</noscript>
 <div id="ust-menu"></div>
 
 <main id="icerik">
   <section class="giris" aria-labelledby="giris-baslik">
     <div class="konteyner giris-ic">
       <div>
-        <p class="ust-baslik">PatiPortal · Barınak ve klinikler bir arada</p>
-        <h1 id="giris-baslik">Bir dost sahiplen,<br>bir hayata ortak ol.</h1>
-        <p class="giris-aciklama">Barınak ve kliniklerdeki kedi ve köpekleri tanı, aşı durumlarını gör ve tek formla sahiplenme başvurusu yap. Acil mama ve ilaç ihtiyaçlarına da buradan destek olabilirsin.</p>
+        <p class="ust-baslik">PatiPortal · Hayvanseverlerden hayvanseverlere</p>
+        <h1 id="giris-baslik">Bir dost sahiplen,<br>bir dosta yuva ol.</h1>
+        <p class="giris-aciklama">Yuva arayan kedi ve köpekleri keşfet, sahiplenmek istediğin dostun sahibine başvur ve site içinden mesajlaşarak buluş. Bir dostun yuva arıyorsa ücretsiz ilan aç.</p>
         <div class="satir">
           <a class="btn btn-ana" href="/hayvanlar.html">Hayvanları gör</a>
-          <a class="btn btn-cerceve" href="/ihtiyaclar.html">İhtiyaçlara destek ol</a>
+          <a class="btn btn-cerceve" href="/ilan-ver.html">İlan ver</a>
         </div>
       </div>
       <div class="giris-gorseller" aria-hidden="true">
@@ -39,11 +50,11 @@
         </div>
         <div class="giris-gorsel" style="background:var(--yer-3);color:#7A6223">
           <svg class="ikon" viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-4.5L19 8v13M10 21v-4h4v4M9 10.5h.01M15 10.5h.01M9 14h.01M15 14h.01"/></svg>
-          <span>Barınaklar</span>
+          <span>Yeni yuvalar</span>
         </div>
         <div class="giris-gorsel" style="background:var(--yer-4);color:#5E5470">
           <svg class="ikon" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-9.3-9.2C1.5 7.5 3.8 4.5 7 4.5c2 0 3.3 1.1 5 3 1.7-1.9 3-3 5-3 3.2 0 5.5 3 4.3 6.3C19.5 15.4 12 20 12 20z"/></svg>
-          <span>Gönüllüler</span>
+          <span>Hayvanseverler</span>
         </div>
       </div>
     </div>
@@ -57,8 +68,8 @@
     <div class="konteyner">
       <div class="bolum-baslik">
         <div>
-          <h2 id="hayvanlar-baslik">Yuva arayan dostlarımız</h2>
-          <p>Her birinin aşı karnesi ve sağlık bilgisi profilinde.</p>
+          <h2 id="hayvanlar-baslik">Yuva arayan dostlar</h2>
+          <p>En yeni ilanlar. Her birinin sahibi, konumu ve aşı bilgisi ilan sayfasında.</p>
         </div>
         <a class="baglanti" href="/hayvanlar.html" id="tumunu-gor">Tümünü gör</a>
       </div>
@@ -66,44 +77,51 @@
     </div>
   </section>
 
-  <section class="bolum bolum-beyaz" aria-labelledby="ihtiyaclar-baslik">
+  <section class="bolum bolum-beyaz" aria-labelledby="acil-baslik" id="acil-bolum" hidden>
     <div class="konteyner">
       <div class="bolum-baslik">
         <div>
-          <h2 id="ihtiyaclar-baslik">Acil ihtiyaçlar</h2>
-          <p>Söz verdiğinde kurum görevlisi seninle iletişime geçer.</p>
+          <h2 id="acil-baslik">Acil yuva arayanlar</h2>
+          <p>Sahipleri acil yuva aradığını belirtti.</p>
         </div>
-        <a class="baglanti" href="/ihtiyaclar.html">Tüm ihtiyaçlar</a>
+        <a class="baglanti" href="/hayvanlar.html?acil=1">Tümünü gör</a>
       </div>
-      <div class="izgara izgara-genis" id="acil-ihtiyaclar"></div>
+      <div class="izgara" id="acil-ilanlar"></div>
     </div>
   </section>
 
   <section class="bolum" id="nasil" aria-labelledby="nasil-baslik" style="scroll-margin-top:var(--ust-menu-yukseklik)">
     <div class="konteyner">
-      <h2 id="nasil-baslik" style="margin-bottom:28px">Nasıl sahiplenirim?</h2>
+      <h2 id="nasil-baslik" style="margin-bottom:28px">Nasıl çalışır?</h2>
       <ol class="adimlar">
         <li>
           <span class="adim-no" aria-hidden="true">1</span>
-          <h3>Dostunu seç</h3>
-          <p>Tür, yaş ve aşı durumuna göre filtrele, profilini ve aşı karnesini incele.</p>
+          <h3>Kayıt ol, e-postanı doğrula</h3>
+          <p>Ücretsiz hesap aç. E-posta doğrulaması ilan açmak, başvurmak ve mesajlaşmak için gerekir.</p>
         </li>
         <li>
           <span class="adim-no" aria-hidden="true">2</span>
-          <h3>Başvuru formunu doldur</h3>
-          <p>Birkaç soruyla kendini ve evini tanıt. Bilgilerin KVKK kapsamında korunur.</p>
+          <h3>İlan ver ya da bir dost bul</h3>
+          <p>Yuva arayan bir dostun varsa ilan aç. Sahiplenmek istiyorsan şehrine, türüne ve yaşına göre ara.</p>
         </li>
         <li>
           <span class="adim-no" aria-hidden="true">3</span>
-          <h3>Onaylanınca randevu al</h3>
-          <p>Görevli başvurunu onaylayınca hesabından uygun bir teslim alma saati seç.</p>
+          <h3>Başvur, mesajlaş</h3>
+          <p>İlan sahibi başvurunu değerlendirir. Onaylanırsa site içinden mesajlaşıp buluşma ayarlarsınız.</p>
         </li>
         <li>
           <span class="adim-no" aria-hidden="true">4</span>
-          <h3>Teslim al</h3>
-          <p>Randevu saatinde kimliğinle kuruma git, yeni dostunu aşı karnesiyle birlikte teslim al.</p>
+          <h3>Teslimi birlikte onaylayın</h3>
+          <p>Hayvan teslim edilince iki taraf da onaylar. Sahiplendirme tamamlanır, karne yeni sahibine geçer.</p>
         </li>
       </ol>
+      <div class="uyari-kutusu uyari-kutusu-bilgi" style="margin-top:28px">
+        <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/></svg>
+        <div class="uyari-kutusu-metin">
+          <strong>Sahiplendirme ücretsizdir</strong>
+          <p>Hayvan satışı, ücret ve kapora isteyen ilanlar yasaktır. Böyle bir ilan görürsen şikayet et. <a href="/kurallar.html">Topluluk kuralları</a> · <a href="/yardim.html">Yardım</a></p>
+        </div>
+      </div>
     </div>
   </section>
 </main>

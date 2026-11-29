@@ -1,8 +1,8 @@
 // =============================================================================
 // yonetim.js – Sistem yönetimi sayfalarının ortak başlatıcısı
-// Sistem yöneticisi kontrolü, üst menü, yönetim menüsü ve alt bilgi.
+// Yetki kontrolü (moderatör ya da yönetici), üst menü, yönetim menüsü ve alt bilgi.
 // =============================================================================
-import { sistemYoneticisiGerekli } from './auth.js';
+import { sistemYoneticisiGerekli, moderatorGerekli } from './auth.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir, yonetimMenusunuYerlestir } from './layout.js';
 import { el, ikon } from './dom.js';
 import { hataGoster, hataMetni, cekmeceAc } from './ui.js';
@@ -12,18 +12,20 @@ import { hataGoster, hataMetni, cekmeceAc } from './ui.js';
  *   const kullanici = await yonetimSayfasi('kurumlar');
  *   if (!kullanici) return;   // giriş/yetki yok; yönlendirildi veya mesaj gösterildi
  */
+const SADECE_ADMIN = ['kullanicilar', 'hayvan-turleri', 'asi-turleri', 'islem-kayitlari'];
+
 export async function yonetimSayfasi(aktif) {
   ustMenuyuYerlestir({ acilBant: false });
   altBilgiyiYerlestir();
   let kullanici;
   try {
-    kullanici = await sistemYoneticisiGerekli();
+    kullanici = await (SADECE_ADMIN.includes(aktif) ? sistemYoneticisiGerekli() : moderatorGerekli());
   } catch (hata) {
     hataGoster(document.querySelector('main'), hataMetni(hata), () => window.location.reload());
     return null;
   }
   if (!kullanici) return null;
-  yonetimMenusunuYerlestir(aktif);
+  yonetimMenusunuYerlestir(aktif, null, kullanici);
   return kullanici;
 }
 

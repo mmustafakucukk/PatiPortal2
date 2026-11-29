@@ -4,7 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Kayıt ol – PatiPortal</title>
-  <meta name="robots" content="noindex">
+  <meta name="description" content="PatiPortal'a ücretsiz kayıt ol; ilan aç, başvur ve hayvanseverlerle mesajlaş.">
+  <meta name="theme-color" content="#1F5F5B">
+  <meta name="robots" content="noindex, nofollow">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PatiPortal">
+  <meta property="og:locale" content="tr_TR">
+  <meta property="og:title" content="Kayıt ol – PatiPortal">
+  <meta property="og:description" content="PatiPortal'a ücretsiz kayıt ol; ilan aç, başvur ve hayvanseverlerle mesajlaş.">
+  <meta property="og:image" content="/static/img/apple-touch-icon.png">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/static/img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
@@ -14,12 +23,15 @@
   <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
+<noscript>
+  <div style="padding:16px;background:#FCE9D2;color:#8A4B0F;text-align:center;font-family:system-ui,sans-serif">PatiPortal'ı kullanmak için tarayıcında JavaScript'in açık olması gerekir.</div>
+</noscript>
 <div id="ust-menu"></div>
 
 <main id="icerik" class="dar-sayfa">
   <div class="kart">
     <h1>Kayıt ol</h1>
-    <p class="sayfa-giris">Sahiplenme başvurusu yapmak ve ihtiyaçlara destek olmak için bir hesap oluştur.</p>
+    <p class="sayfa-giris">İlan açmak, başvuru yapmak ve mesajlaşmak için ücretsiz bir hesap oluştur.</p>
     <form id="kayit-formu" novalidate>
       <div class="form-alan">
         <label for="ad_soyad">Ad soyad <span class="zorunlu" aria-hidden="true">*</span></label>
@@ -30,9 +42,13 @@
         <input id="email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="120" required>
       </div>
       <div class="form-alan">
-        <label for="telefon">Telefon <span class="zorunlu" aria-hidden="true">*</span></label>
-        <input id="telefon" name="telefon" type="tel" autocomplete="tel" inputmode="tel" placeholder="05xx xxx xx xx" maxlength="20" aria-describedby="telefon-yardim" required>
-        <p class="form-yardim" id="telefon-yardim">Başvurularında kurum seninle bu numaradan iletişime geçer.</p>
+        <label for="telefon">Telefon <span class="istege-bagli">(isteğe bağlı)</span></label>
+        <input id="telefon" name="telefon" type="tel" autocomplete="tel" inputmode="tel" placeholder="05xx xxx xx xx" maxlength="20" aria-describedby="telefon-yardim">
+        <p class="form-yardim" id="telefon-yardim">Numaran herkese gösterilmez; yalnızca bir başvuru onaylanınca ve sen izin verirsen karşı tarafla paylaşılır.</p>
+      </div>
+      <div class="form-alan">
+        <label for="sehir">Şehir <span class="zorunlu" aria-hidden="true">*</span></label>
+        <select id="sehir" name="sehir" autocomplete="address-level1" required><option value="">Şehir seçin</option></select>
       </div>
       <div class="form-alan">
         <label for="sifre">Şifre <span class="zorunlu" aria-hidden="true">*</span></label>
@@ -55,6 +71,12 @@
         <label class="secim-kutusu secim-kutusu-ust">
           <input type="checkbox" name="kvkk_onay" required>
           <span><a href="/kvkk.html" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>'ni okudum, kişisel verilerimin işlenmesini kabul ediyorum.</span>
+        </label>
+      </div>
+      <div class="form-alan">
+        <label class="secim-kutusu secim-kutusu-ust">
+          <input type="checkbox" name="sartlar_onay" required>
+          <span><a href="/kurallar.html" target="_blank" rel="noopener">Topluluk kurallarını</a> ve kullanım şartlarını kabul ediyorum: hayvan satmayacağım, ücret veya kapora istemeyeceğim.</span>
         </label>
       </div>
       <button class="btn btn-ana btn-blok" type="submit">Kayıt ol</button>

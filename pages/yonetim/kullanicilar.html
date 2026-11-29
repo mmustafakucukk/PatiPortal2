@@ -4,7 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Kullanıcılar – Yönetim – PatiPortal</title>
-  <meta name="robots" content="noindex">
+  <meta name="description" content="PatiPortal yönetim paneli.">
+  <meta name="theme-color" content="#1F5F5B">
+  <meta name="robots" content="noindex, nofollow">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PatiPortal">
+  <meta property="og:locale" content="tr_TR">
+  <meta property="og:title" content="Kullanıcılar – Yönetim – PatiPortal">
+  <meta property="og:description" content="PatiPortal yönetim paneli.">
+  <meta property="og:image" content="/static/img/apple-touch-icon.png">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/static/img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
@@ -14,6 +23,9 @@
   <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
+<noscript>
+  <div style="padding:16px;background:#FCE9D2;color:#8A4B0F;text-align:center;font-family:system-ui,sans-serif">PatiPortal'ı kullanmak için tarayıcında JavaScript'in açık olması gerekir.</div>
+</noscript>
 <div id="ust-menu"></div>
 
 <main id="icerik" class="konteyner yonetim-duzen">
@@ -22,7 +34,7 @@
     <div class="sayfa-baslik yonetim-baslik">
       <div>
         <h1>Kullanıcılar</h1>
-        <p>Rol ver, pasifleştir; görevli ve yönetici hesabı oluştur.</p>
+        <p>Rol ver, askıya al veya pasifleştir.</p>
       </div>
       <div class="satir" id="baslik-eylem"></div>
     </div>
@@ -35,17 +47,18 @@
         <label for="rol">Rol</label>
         <select id="rol" name="rol">
           <option value="">Tüm roller</option>
-          <option value="ziyaretci">Ziyaretçi</option>
-          <option value="gorevli">Görevli</option>
-          <option value="admin">Sistem yöneticisi</option>
+          <option value="kullanici">Kullanıcı</option>
+          <option value="moderator">Moderatör</option>
+          <option value="admin">Yönetici</option>
         </select>
       </div>
       <div class="form-alan">
         <label for="aktif">Durum</label>
         <select id="aktif" name="aktif">
           <option value="">Tümü</option>
-          <option value="true">Aktif</option>
-          <option value="false">Pasif</option>
+          <option value="aktif">Aktif</option>
+          <option value="askida">Askıda</option>
+          <option value="pasif">Pasif</option>
         </select>
       </div>
     </form>

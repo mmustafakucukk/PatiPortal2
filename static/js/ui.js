@@ -547,39 +547,27 @@ export function asiDurumu(sonrakiDoz, bugun = bugunIso()) {
   return 'zamaninda';
 }
 
-/**
- * İhtiyacın karşılanma durumu: miktar, söz verilen toplam, kalan ve oran (0–100).
- * Backend toplam_soz / kalan / ilerleme_yuzde gönderir; yoksa destek listesinden hesaplanır.
- */
-export function ihtiyacOranlari(ihtiyac, destekler = null) {
-  const miktar = Number(ihtiyac.miktar) || 0;
-  let soz = ihtiyac.toplam_soz;
-  if (soz === undefined && Array.isArray(destekler)) {
-    soz = destekler.filter((d) => d.durum !== 'iptal').reduce((t, d) => t + Number(d.miktar), 0);
-  }
-  soz = Number(soz) || 0;
-  const kalan = ihtiyac.kalan !== undefined ? Math.max(0, Number(ihtiyac.kalan)) : Math.max(0, miktar - soz);
-  const sozOrani = ihtiyac.ilerleme_yuzde !== undefined
-    ? Math.min(100, Math.round(Number(ihtiyac.ilerleme_yuzde)))
-    : (miktar > 0 ? Math.min(100, Math.round((soz / miktar) * 100)) : 0);
-  return { miktar, soz, kalan, sozOrani };
-}
-
 // -----------------------------------------------------------------------------
 // Etiketler (Türkçe karşılıklar) ve rozetler
 // -----------------------------------------------------------------------------
 const ETIKETLER = {
-  durum: { barinakta: 'Yuva arıyor', tedavide: 'Tedavide', sahiplendirildi: 'Yuvasını buldu' },
+  // İlan durumu (hayvanlar.durum)
+  durum: {
+    taslak: 'Taslak', onay_bekliyor: 'Onay bekliyor', yayinda: 'Yuva arıyor', rezerve: 'Rezerve',
+    sahiplendirildi: 'Yuvasını buldu', kapatildi: 'Kapatıldı', reddedildi: 'Reddedildi'
+  },
   cinsiyet: { erkek: 'Erkek', disi: 'Dişi', bilinmiyor: 'Bilinmiyor' },
-  kurum_tur: { barinak: 'Barınak', klinik: 'Klinik' },
-  ihtiyac_tur: { mama: 'Mama', ilac: 'İlaç', malzeme: 'Malzeme', diger: 'Diğer' },
-  aciliyet: { dusuk: 'Düşük', orta: 'Orta', yuksek: 'Yüksek' },
-  ihtiyac_durum: { acik: 'Açık', karsilandi: 'Karşılandı' },
-  destek_durum: { soz_verildi: 'Söz verildi', teslim_edildi: 'Teslim edildi', iptal: 'İptal edildi' },
-  basvuru_durum: { beklemede: 'Beklemede', onaylandi: 'Onaylandı', reddedildi: 'Reddedildi' },
-  randevu_durum: { planlandi: 'Planlandı', tamamlandi: 'Teslim edildi', iptal: 'İptal edildi' },
+  uyum: { evet: 'Evet', hayir: 'Hayır', bilinmiyor: 'Bilinmiyor' },
+  asi_beyani: { tam: 'Aşıları tam', eksik: 'Aşıları eksik', bilinmiyor: 'Bilinmiyor' },
+  iletisim_tercihi: { sadece_mesaj: 'Yalnızca mesaj', mesaj_ve_telefon: 'Mesaj ve telefon' },
+  telefon_gorunurluk: { onaydan_sonra: 'Başvuru onaylanınca', gizli: 'Hiçbir zaman' },
+  basvuru_durum: {
+    beklemede: 'Beklemede', onaylandi: 'Onaylandı', reddedildi: 'Reddedildi',
+    geri_cekildi: 'Geri çekildi', ilan_kapandi: 'İlan kapandı'
+  },
+  bulusma_durum: { onerildi: 'Önerildi', kabul_edildi: 'Kabul edildi', reddedildi: 'Reddedildi', iptal: 'İptal edildi' },
   asi_durum: { zamaninda: 'Zamanında', tamamlandi: 'Tamamlandı', yaklasiyor: 'Yaklaşıyor', gecikti: 'Gecikti', yapilmadi: 'Henüz yapılmadı' },
-  rol: { admin: 'Sistem yöneticisi', gorevli: 'Görevli', ziyaretci: 'Ziyaretçi' },
+  rol: { admin: 'Yönetici', moderator: 'Moderatör', kullanici: 'Kullanıcı' },
   evet_hayir: { true: 'Evet', false: 'Hayır' }
 };
 
@@ -592,15 +580,14 @@ export function etiket(alan, deger) {
 }
 
 const ROZET_TURLERI = {
-  durum: { barinakta: 'basari', tedavide: 'bilgi', sahiplendirildi: 'notr' },
-  kurum_tur: { barinak: 'basari', klinik: 'bilgi' },
-  aciliyet: { dusuk: 'notr', orta: 'uyari', yuksek: 'acil' },
-  ihtiyac_durum: { acik: 'bilgi', karsilandi: 'basari' },
-  destek_durum: { soz_verildi: 'bilgi', teslim_edildi: 'basari', iptal: 'notr' },
-  basvuru_durum: { beklemede: 'uyari', onaylandi: 'basari', reddedildi: 'acil' },
-  randevu_durum: { planlandi: 'bilgi', tamamlandi: 'basari', iptal: 'notr' },
+  durum: {
+    taslak: 'notr', onay_bekliyor: 'uyari', yayinda: 'basari', rezerve: 'bilgi',
+    sahiplendirildi: 'notr', kapatildi: 'notr', reddedildi: 'acil'
+  },
+  basvuru_durum: { beklemede: 'uyari', onaylandi: 'basari', reddedildi: 'acil', geri_cekildi: 'notr', ilan_kapandi: 'notr' },
+  bulusma_durum: { onerildi: 'uyari', kabul_edildi: 'basari', reddedildi: 'acil', iptal: 'notr' },
   asi_durum: { zamaninda: 'basari', tamamlandi: 'basari', yaklasiyor: 'uyari', gecikti: 'acil', yapilmadi: 'notr' },
-  rol: { admin: 'bilgi', gorevli: 'bilgi', ziyaretci: 'notr' }
+  rol: { admin: 'bilgi', moderator: 'bilgi', kullanici: 'notr' }
 };
 
 /** Alan değerine uygun renkte rozet: etiketRozeti('aciliyet', 'yuksek') */
@@ -680,4 +667,37 @@ export function sifreGosterBagla(dugme, girdi) {
 export function hataMetni(hata) {
   if (hata && typeof hata.message === 'string' && hata.message) return hata.message;
   return 'Bir sorun oluştu, tekrar deneyin.';
+}
+
+/**
+ * Sunucunun oluşturma zamanları UTC'dir ve saat dilimi bilgisi taşımaz ("2026-11-29T19:47:12").
+ * Kullanıcının yerel saatine çevirir: "29 Kas 22:47".
+ * (Kullanıcının kendi girdiği tarih-saatler, ör. buluşma zamanı, çevrilmez.)
+ */
+export function sunucuZamaniYerel(iso) {
+  if (!iso) return '';
+  const metin = String(iso);
+  const tarih = new Date(/[zZ]|[+-]\d{2}:\d{2}$/.test(metin) ? metin : `${metin}Z`);
+  if (Number.isNaN(tarih.getTime())) return '';
+  return tarih.toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+/**
+ * Paylaşım ve arama önizlemesi için sayfa başlığını ve meta etiketlerini günceller
+ * (ilan detayı gibi içeriği API'den gelen sayfalar için).
+ *   sayfaMetasiniGuncelle({ baslik: 'Pamuk – PatiPortal', aciklama: '…', gorsel: '/uploads/…' })
+ */
+export function sayfaMetasiniGuncelle({ baslik, aciklama, gorsel }) {
+  const yaz = (secici, nitelik, deger) => {
+    if (!deger) return;
+    const oge = document.querySelector(secici);
+    if (oge) oge.setAttribute(nitelik, deger);
+  };
+  if (baslik) document.title = baslik;
+  const kisa = aciklama ? String(aciklama).replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+  yaz('meta[property="og:title"]', 'content', baslik);
+  yaz('meta[name="description"]', 'content', kisa);
+  yaz('meta[property="og:description"]', 'content', kisa);
+  yaz('meta[property="og:image"]', 'content', gorsel);
+  if (gorsel) yaz('meta[name="twitter:card"]', 'content', 'summary_large_image');
 }

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bildirimler – PatiPortal</title>
+  <meta name="description" content="Başvuru, mesaj ve sahiplendirme bildirimlerin.">
+  <meta name="theme-color" content="#1F5F5B">
+  <meta name="robots" content="noindex, nofollow">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PatiPortal">
+  <meta property="og:locale" content="tr_TR">
+  <meta property="og:title" content="Bildirimler – PatiPortal">
+  <meta property="og:description" content="Başvuru, mesaj ve sahiplendirme bildirimlerin.">
+  <meta property="og:image" content="/static/img/apple-touch-icon.png">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Nunito:wght@800&display=swap">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<noscript>
+  <div style="padding:16px;background:#FCE9D2;color:#8A4B0F;text-align:center;font-family:system-ui,sans-serif">PatiPortal'ı kullanmak için tarayıcında JavaScript'in açık olması gerekir.</div>
+</noscript>
+<div id="ust-menu"></div>
+
+<main id="icerik" class="orta-sayfa">
+  <div class="sayfa-baslik">
+    <div>
+      <h1>Bildirimler</h1>
+      <p aria-live="polite" id="ozet">Yükleniyor…</p>
+    </div>
+    <div class="liste-araclar">
+      <button class="btn btn-cerceve" type="button" id="hepsi-okundu" hidden>Tümünü okundu yap</button>
+    </div>
+  </div>
+  <div id="bildirim-listesi"></div>
+  <div style="text-align:center;margin-top:16px"><button class="btn btn-cerceve" type="button" id="daha-fazla" hidden>Daha fazla göster</button></div>
+</main>
+
+<div id="alt-bilgi"></div>
+<script type="module" src="/static/js/sayfalar/bildirimler.js"></script>
+</body>
+</html>

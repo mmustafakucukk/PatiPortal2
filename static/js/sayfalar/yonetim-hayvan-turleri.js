@@ -1,15 +1,16 @@
 // =============================================================================
 // sayfalar/yonetim-hayvan-turleri.js – Hayvan türleri
-// Liste (zorunlu aşılar, hayvan sayısı) ve yeni tür ekleme.
-// Backend'de tür adını değiştirme ve silme yok; bu düğmeler gösterilmez.
+// Liste (zorunlu aşılar, hayvan sayısı), yeni tür ekleme, adı değiştirme ve silme.
+//   POST /api/hayvan-turleri · PUT/DELETE /api/hayvan-turleri/<id>
+// Silme: türde ilan varsa backend 409 döner; kullanıcı deneyimlerindeki kayıtlar "diğer tür" olur.
 // Zorunlu aşılar Aşı türleri sayfasındaki gereklilik tablosundan düzenlenir.
 // =============================================================================
 import { el, ikon, icerikDegistir } from '../dom.js';
-import { apiGet, apiPost, ApiHatasi, sayfaliYanit, hayvanTurleriniGetir } from '../api.js';
-import { yonetimSayfasi } from '../yonetim.js';
+import { apiGet, apiPost, apiPut, apiDelete, ApiHatasi, sayfaliYanit, hayvanTurleriniGetir } from '../api.js';
+import { yonetimSayfasi, islemMenusu } from '../yonetim.js';
 import {
   yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, toast, modalAc, butonBekle,
-  formHatalariniGoster, formHatalariniTemizle, sayiFormatla
+  formHatalariniGoster, formHatalariniTemizle, sayiFormatla, onayIste
 } from '../ui.js';
 
 const liste = document.getElementById('tur-listesi');
@@ -60,12 +61,16 @@ async function yukle(vurgulanacakId = null) {
               : el('span', { class: 'rozet rozet-uyari', text: 'Tanımlanmadı' })]),
             el('td', { class: 'tablo-sayi', 'data-etiket': 'Hayvan', text: sayilar[i] === null ? '—' : sayiFormatla(sayilar[i]) }),
             el('td', {}, [el('div', { class: 'tablo-eylem' }, [
-              el('a', { class: 'btn btn-cerceve', href: `/yonetim/asi-turleri.html#tur-${t.id}` }, [ikon('asi'), 'Zorunlu aşılar', el('span', { class: 'gizli-erisim', text: `: ${t.ad}` })])
+              el('a', { class: 'btn btn-cerceve', href: `/yonetim/asi-turleri.html#tur-${t.id}` }, [ikon('asi'), 'Zorunlu aşılar', el('span', { class: 'gizli-erisim', text: `: ${t.ad}` })]),
+              islemMenusu(t.ad, [
+                { metin: 'Adı değiştir', ikon: 'duzenle', tikla: () => turDuzenleAc(t) },
+                { metin: 'Sil', ikon: 'cop', tehlike: true, tikla: (d) => turSil(t, sayilar[i], d) }
+              ])
             ])])
           ])))
         ])
       ]),
-      el('p', { class: 'form-yardim', style: { marginTop: '12px' }, text: 'Tür adını değiştirme ve tür silme backend\'de henüz yok. Yanlış eklenen tür için ekiple iletişime geç.' })
+      el('p', { class: 'form-yardim', style: { marginTop: '12px' }, text: 'İlanı olan bir tür silinemez; önce ilanların türü değiştirilmelidir.' })
     ]);
     if (vurgulanacakId) document.getElementById(`tur-${vurgulanacakId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   } catch (hata) {
@@ -121,4 +126,65 @@ function sonrakiAdimiGoster(tur) {
   ]);
   document.querySelector('.yonetim-baslik').after(kap);
   toast(`${tur.ad} türü eklendi.`, 'basari');
+}
+
+/** Tür adını değiştirir (PUT /api/hayvan-turleri/<id>). */
+function turDuzenleAc(t) {
+  const formId = 'tur-duzenle';
+  const tf = el('form', { id: formId, novalidate: true }, [
+    el('div', { class: 'form-alan' }, [
+      el('label', { for: `${formId}-ad`, text: 'Tür adı' }),
+      el('input', { id: `${formId}-ad`, name: 'ad', type: 'text', maxlength: '30', autocomplete: 'off', required: true, value: t.ad })
+    ])
+  ]);
+  const vazgec = el('button', { class: 'btn btn-cerceve', type: 'button', text: 'Vazgeç' });
+  const kaydet = el('button', { class: 'btn btn-ana', type: 'submit', form: formId, text: 'Kaydet' });
+  const modal = modalAc(tf, { baslik: `${t.ad} türünü düzenle`, alt: [vazgec, kaydet] });
+  vazgec.addEventListener('click', modal.kapat);
+  tf.addEventListener('submit', async (olay) => {
+    olay.preventDefault();
+    formHatalariniTemizle(tf);
+    const ad = tf.elements.ad.value.trim();
+    if (ad.length < 2) {
+      formHatalariniGoster(tf, { ad: 'Tür adı en az 2 karakter olmalı.' });
+      return;
+    }
+    if (ad === t.ad) {
+      modal.kapat();
+      return;
+    }
+    await butonBekle(kaydet, async () => {
+      try {
+        await apiPut(`/api/hayvan-turleri/${t.id}`, { ad });
+        modal.kapat();
+        toast(`Tür adı "${ad}" olarak değişti.`, 'basari');
+        yukle(t.id);
+      } catch (hata) {
+        if (hata instanceof ApiHatasi && hata.durum === 409) formHatalariniGoster(tf, { ad: hata.message });
+        else if (hata instanceof ApiHatasi && hata.durum === 400) formHatalariniGoster(tf, hata.alanlar, Object.keys(hata.alanlar).length ? '' : hata.message);
+        else formHatalariniGoster(tf, {}, hataMetni(hata));
+      }
+    });
+  });
+}
+
+/** Türü siler (DELETE /api/hayvan-turleri/<id>); ilanı olan tür backend'de 409 verir. */
+async function turSil(t, hayvanAdedi, dugme) {
+  if (hayvanAdedi > 0) {
+    toast(`${t.ad} türünde ${hayvanAdedi} ilan var; silmek için önce ilanların türünü değiştirmek gerekir.`, 'uyari', 7000);
+    return;
+  }
+  const onay = await onayIste('Türün zorunlu aşı tanımları da silinir. Kullanıcı deneyimlerindeki kayıtlar "diğer tür" olarak korunur.', {
+    baslik: `${t.ad} türü silinsin mi?`, onayMetni: 'Sil', tehlike: true
+  });
+  if (!onay) return;
+  await butonBekle(dugme, async () => {
+    try {
+      await apiDelete(`/api/hayvan-turleri/${t.id}`);
+      toast(`${t.ad} türü silindi.`, 'basari');
+      yukle();
+    } catch (hata) {
+      toast(hataMetni(hata), 'hata', 7000);
+    }
+  });
 }

@@ -1,9 +1,8 @@
 // =============================================================================
-// sayfalar/yonetim-ozet.js – Sistem yönetimi özeti
-// Kurum, kullanıcı, hayvan ve bu ayki sahiplendirme sayıları; süreç durumu.
-// Son işlem kayıtları: backend'de listeleme uç noktası olmadığı için bilgi gösterilir.
+// sayfalar/yonetim-ozet.js – Yönetim özeti (GET /api/stats)
+// İlan, kullanıcı, başvuru ve moderasyon sayıları.
 // =============================================================================
-import { el, ikon, icerikDegistir } from '../dom.js';
+import { el, icerikDegistir } from '../dom.js';
 import { apiGet } from '../api.js';
 import { yonetimSayfasi } from '../yonetim.js';
 import { hataGoster, hataMetni, sayiFormatla } from '../ui.js';
@@ -14,7 +13,8 @@ async function baslat() {
   const kullanici = await yonetimSayfasi('ozet');
   if (!kullanici) return;
   sayaclariYukle();
-  sonIslemler();
+  if (kullanici.rol === 'admin') sonIslemler();
+  else document.getElementById('son-islemler').closest('section').hidden = true;
 }
 
 function iskelet(kap, adet) {
@@ -38,38 +38,18 @@ async function sayaclariYukle() {
   iskelet(ana, 4);
   iskelet(surec, 4);
   try {
-    // Admin için istatistik tüm kurumları kapsar
-    const [kurumlar, kullanicilar, ist] = await Promise.all([
-      apiGet('/api/institutions'),
-      apiGet('/api/users'),
-      apiGet('/api/stats')
-    ]);
-    const say = (dizi, kosul) => dizi.filter(kosul).length;
-    const aktifKurum = say(kurumlar, (k) => k.aktif !== false);
-    const pasifKurum = kurumlar.length - aktifKurum;
-    const barinak = say(kurumlar, (k) => k.tur === 'barinak');
-
+    const ist = await apiGet('/api/stats');
     icerikDegistir(ana, [
-      sayac({
-        deger: kurumlar.length, etiket: 'Kurum', href: '/yonetim/kurumlar.html',
-        alt: `${barinak} barınak · ${kurumlar.length - barinak} klinik${pasifKurum ? ` · ${pasifKurum} pasif` : ''}`
-      }),
-      sayac({
-        deger: kullanicilar.length, etiket: 'Kullanıcı', href: '/yonetim/kullanicilar.html',
-        alt: `${say(kullanicilar, (k) => k.rol === 'gorevli')} görevli · ${say(kullanicilar, (k) => k.rol === 'admin')} yönetici`
-      }),
-      sayac({
-        deger: ist.toplam_hayvan, etiket: 'Hayvan',
-        alt: `${sayiFormatla(ist.barinaktaki_hayvan)} yuva arıyor · ${sayiFormatla(ist.sahiplendirilen_hayvan)} yuvasında`
-      }),
+      sayac({ deger: ist.toplam_ilan, etiket: 'İlan', alt: `${sayiFormatla(ist.yayindaki_ilan)} yayında · ${sayiFormatla(ist.rezerve_ilan)} rezerve` }),
+      sayac({ deger: ist.toplam_kullanici, etiket: 'Kullanıcı', href: '/yonetim/kullanicilar.html', alt: `${sayiFormatla(ist.askidaki_kullanici)} askıda` }),
+      sayac({ deger: ist.sahiplendirilen_hayvan, etiket: 'Yuvasını bulan hayvan', sinif: 'sayac-basari' }),
       sayac({ deger: ist.aylik_sahiplendirme, etiket: 'Bu ay sahiplendirme', sinif: 'sayac-basari', alt: `${sayiFormatla(ist.aylik_basvuru)} başvuru bu ay` })
     ]);
-
     icerikDegistir(surec, [
-      sayac({ deger: ist.bekleyen_basvuru, etiket: 'Bekleyen başvuru', sinif: 'sayac-uyari' }),
-      sayac({ deger: ist.tedavideki_hayvan, etiket: 'Tedavideki hayvan', sinif: 'sayac-bilgi' }),
-      sayac({ deger: ist.acik_ihtiyac, etiket: 'Açık ihtiyaç', sinif: 'sayac-acil', href: '/ihtiyaclar.html' }),
-      sayac({ deger: ist.geciken_asi, etiket: 'Geciken aşı', sinif: ist.geciken_asi ? 'sayac-acil' : '', alt: `${sayiFormatla(ist.bu_hafta_asisi_gelen)} aşı bu hafta` })
+      sayac({ deger: ist.onay_bekleyen_ilan, etiket: 'Onay bekleyen ilan', sinif: ist.onay_bekleyen_ilan ? 'sayac-uyari' : '' }),
+      sayac({ deger: ist.bekleyen_basvuru, etiket: 'Bekleyen başvuru', sinif: 'sayac-bilgi' }),
+      sayac({ deger: ist.onay_bekleyen_teslim, etiket: 'Teslim onayı bekleyen', sinif: 'sayac-bilgi' }),
+      sayac({ deger: ist.acik_sikayet, etiket: 'Açık şikayet', sinif: ist.acik_sikayet ? 'sayac-acil' : '' })
     ]);
   } catch (hata) {
     hataGoster(ana, hataMetni(hata), sayaclariYukle);
@@ -78,12 +58,21 @@ async function sayaclariYukle() {
   }
 }
 
-function sonIslemler() {
-  icerikDegistir(document.getElementById('son-islemler'), el('div', { class: 'uyari-kutusu uyari-kutusu-bilgi' }, [
-    ikon('bilgi'),
-    el('div', { class: 'uyari-kutusu-metin' }, [
-      el('strong', { text: 'İşlem kayıtları henüz listelenemiyor' }),
-      el('p', { text: 'Backend işlemleri kaydediyor ama bu kayıtları okumak için bir uç nokta yok. Uç nokta eklendiğinde son 10 işlem burada görünecek.' })
-    ])
-  ]));
+async function sonIslemler() {
+  const kap = document.getElementById('son-islemler');
+  try {
+    const veri = await apiGet('/api/audit-logs', { limit: 8 });
+    const kayitlar = veri?.kayitlar || [];
+    if (!kayitlar.length) {
+      icerikDegistir(kap, el('p', { class: 'metin-ikincil', text: 'Henüz işlem kaydı yok.' }));
+      return;
+    }
+    icerikDegistir(kap, el('ul', { class: 'liste-yalin' }, kayitlar.map((k) => el('li', { style: { padding: '6px 0' } }, [
+      el('strong', { text: k.islem_turu }),
+      ` · ${k.kullanici?.ad_soyad || 'Sistem'}`,
+      k.hedef_tablo ? ` · ${k.hedef_tablo}${k.hedef_id ? ` #${k.hedef_id}` : ''}` : ''
+    ]))));
+  } catch (hata) {
+    hataGoster(kap, hataMetni(hata), sonIslemler);
+  }
 }
