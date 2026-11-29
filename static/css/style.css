@@ -4002,7 +4002,11 @@ input[readonly] {
 .yildiz-secim input:focus-visible + span { outline: var(--odak-cizgi); }
 
 /* Faz 3: favori, profil, moderasyon */
-.hayvan-karti-kap { position: relative; }
+.hayvan-karti-kap {
+  position: relative;
+  min-width: 0; /* grid hücresi içeriğin doğal genişliğine (ör. 600 px görsel) açılmasın: dar ekranda yatay taşma yapar */
+}
+.hayvan-karti-kap > .hayvan-karti { height: 100%; }
 
 .favori-dugme {
   position: absolute;
