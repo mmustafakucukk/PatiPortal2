@@ -130,5 +130,5 @@ export async function asiBolumu(kap, hayvan) {
     });
   });
 
-  yenile();
+  await yenile();
 }

@@ -14,7 +14,7 @@ import {
   yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, toast, etiket, etiketRozeti, tarihFormatla,
   formHatalariniGoster, formHatalariniTemizle, butonBekle, onayIste, modalAc, telefonGecerliMi
 } from '../ui.js';
-import { hayvanOzetSatiri, FOTOGRAF_YOK_KUCUK } from '../kartlar.js';
+import { hayvanOzetSatiri, FOTOGRAF_YOK_KUCUK, asiKarnesiTablosu } from '../kartlar.js';
 import { fotografKucult } from '../fotograf.js';
 import { teslimKarti, tamamlandiGorunumu } from '../teslim.js';
 
@@ -240,6 +240,7 @@ async function sahiplendiklerim() {
       return el('article', { class: 'kart' }, [
         hayvanOzetSatiri(k.hayvan),
         el('p', { style: { marginTop: '12px' }, text: yeniSahibim ? `Veren: ${k.veren?.ad || '—'}` : `Yeni sahibi: ${k.yeni_sahip?.ad || '—'}` }),
+        yeniSahibim && k.asi_karnesi && asiKarnesiKutusu(k),
         k.durum === 'tamamlandi'
           ? tamamlandiGorunumu(k, kullanici)
           : el('p', { class: 'metin-ikincil', text: 'Teslim onayı bekleniyor. Karşı taraf da onaylayınca tamamlanır; onayı mesajlaşma ekranındaki teslim kartından verebilirsin.' })
@@ -248,6 +249,16 @@ async function sahiplendiklerim() {
   } catch (hata) {
     hataGoster(kap, hataMetni(hata), () => yeniden('sahiplendiklerim'));
   }
+}
+
+/** Sahiplendirme kaydıyla gelen aşı karnesi (açılır kutu). Kayıt yoksa null. */
+function asiKarnesiKutusu(k) {
+  const tablo = asiKarnesiTablosu(k.hayvan?.ad || 'Hayvan', k.asi_karnesi);
+  if (!tablo) return null;
+  return el('details', { style: { margin: '12px 0' } }, [
+    el('summary', { style: { cursor: 'pointer', fontWeight: '600' }, text: 'Aşı karnesi' }),
+    el('div', { style: { marginTop: '8px' } }, [tablo])
+  ]);
 }
 
 // -----------------------------------------------------------------------------

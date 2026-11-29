@@ -204,7 +204,10 @@ function ciz({ kap, duzenleme, hayvan, turler, kullanici }) {
 
   if (duzenleme) {
     fotolariCiz(mevcutFotolar, hayvan);
-    asiBolumu(document.getElementById('asi-bolumu'), hayvan);
+    // İlanlarım'daki aşı takibinden gelindiyse (#asi-bolumu) bölüm çizildikten sonra aşı karnesine kaydır
+    asiBolumu(document.getElementById('asi-bolumu'), hayvan).then(() => {
+      if (window.location.hash === '#asi-bolumu') document.getElementById('asi-bolumu').scrollIntoView({ block: 'start' });
+    });
   }
   form.addEventListener('submit', (olay) => olay.preventDefault());
 }
