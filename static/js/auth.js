@@ -48,6 +48,15 @@ export const sistemYoneticisiMi = (kullanici = sonKullanici) => !!kullanici && k
 export const moderatorMu = (kullanici = sonKullanici) => !!kullanici && (kullanici.rol === 'moderator' || kullanici.rol === 'admin');
 export const epostaDogrulandiMi = (kullanici = sonKullanici) => !!kullanici && kullanici.eposta_dogrulandi === true;
 
+/**
+ * Herkese açık ilan listelerinde yalnızca yayındaki ilanları göstermek için ek parametre.
+ * Backend moderatör ve yöneticiye tüm durumları döner; onlar için durum=yayinda eklenir.
+ */
+export async function yayindakiIlanParametresi() {
+  const kullanici = await mevcutKullanici().catch(() => null);
+  return moderatorMu(kullanici) ? { durum: 'yayinda' } : {};
+}
+
 /** Giriş sayfası adresi; giriş sonrası verilen sayfaya (varsayılan: bu sayfa) döner. */
 export function girisAdresi(donus = window.location.pathname + window.location.search + window.location.hash) {
   return `/giris.html?donus=${encodeURIComponent(donus)}`;

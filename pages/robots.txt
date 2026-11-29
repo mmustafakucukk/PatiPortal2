@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /yonetim/
+Disallow: /hesabim.html
+Disallow: /mesajlar.html
+Disallow: /bildirimler.html
+Disallow: /favoriler.html
+Disallow: /ilan-ver.html
+Disallow: /ilan-duzenle.html
+Disallow: /ilanlarim.html
+Disallow: /basvuru.html
+Disallow: /giris.html
+Disallow: /kayit.html
+Disallow: /eposta-dogrula.html
+Disallow: /sifre-sifirla.html
+Disallow: /sifre-sifirla-iste.html

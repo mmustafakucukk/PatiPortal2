@@ -6,6 +6,7 @@
 import { el, icerikDegistir } from '../dom.js';
 import { apiGet, sayfaliYanit } from '../api.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
+import { yayindakiIlanParametresi } from '../auth.js';
 import { yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, sayiFormatla } from '../ui.js';
 import { hayvanKarti } from '../kartlar.js';
 
@@ -46,7 +47,7 @@ async function hayvanlariYukle() {
   const kap = document.getElementById('one-cikanlar');
   yukleniyorGoster(kap, 6);
   try {
-    const sayfa = sayfaliYanit(await apiGet('/api/animals', { limit: 6 }));
+    const sayfa = sayfaliYanit(await apiGet('/api/animals', { limit: 6, ...(await yayindakiIlanParametresi()) }));
     document.getElementById('tumunu-gor').textContent = `Tümünü gör (${sayiFormatla(sayfa.toplam)})`;
     if (!sayfa.kayitlar.length) {
       bosDurumGoster(kap, { baslik: 'Şu an yayında ilan yok', aciklama: 'İlk ilanı sen açabilirsin.' }, { metin: 'İlan ver', href: '/ilan-ver.html' });
@@ -64,7 +65,7 @@ async function acilIlanlariYukle() {
   const bolum = document.getElementById('acil-bolum');
   const kap = document.getElementById('acil-ilanlar');
   try {
-    const sayfa = sayfaliYanit(await apiGet('/api/animals', { acil: 'true', limit: 3 }));
+    const sayfa = sayfaliYanit(await apiGet('/api/animals', { acil: 'true', limit: 3, ...(await yayindakiIlanParametresi()) }));
     if (!sayfa.kayitlar.length) return;
     icerikDegistir(kap, sayfa.kayitlar.map((h) => hayvanKarti(h, { favori: true })));
     bolum.hidden = false;

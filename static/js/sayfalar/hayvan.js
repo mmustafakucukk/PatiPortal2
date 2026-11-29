@@ -10,7 +10,7 @@ import { favoriDugmesi } from '../favori.js';
 import { sikayetBaglantisi } from '../sikayet.js';
 import {
   hataGoster, bosDurumGoster, hataMetni, toast, etiket, etiketRozeti, ayYil,
-  belirtmeHali, tarihFormatla
+  belirtmeHali, tarihFormatla, sayfaMetasiniGuncelle
 } from '../ui.js';
 import { FOTOGRAF_YOK, FOTOGRAF_YOK_KUCUK, asiRozeti, ekmekKirintisi, asiKarnesiTablosu, turAdi, konumMetni } from '../kartlar.js';
 
@@ -65,7 +65,11 @@ async function yukle() {
     else hataGoster(kap, hataMetni(hata), yukle);
     return;
   }
-  document.title = `${hayvan.ad} – PatiPortal`;
+  sayfaMetasiniGuncelle({
+    baslik: `${hayvan.ad} – yuva arıyor – PatiPortal`,
+    aciklama: hayvan.karakter_notu || `${hayvan.ad}: ${[hayvan.tur?.ad, hayvan.yas_metni, konumMetni(hayvan)].filter(Boolean).join(', ')}. PatiPortal'da yuva arıyor.`,
+    gorsel: hayvan.kapak_fotografi?.url_buyuk
+  });
   const kullanici = await mevcutKullanici().catch(() => null);
   ciz(hayvan, kullanici);
   asiKarnesiniYukle(hayvan);

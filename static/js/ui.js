@@ -681,3 +681,23 @@ export function sunucuZamaniYerel(iso) {
   if (Number.isNaN(tarih.getTime())) return '';
   return tarih.toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
+
+/**
+ * Paylaşım ve arama önizlemesi için sayfa başlığını ve meta etiketlerini günceller
+ * (ilan detayı gibi içeriği API'den gelen sayfalar için).
+ *   sayfaMetasiniGuncelle({ baslik: 'Pamuk – PatiPortal', aciklama: '…', gorsel: '/uploads/…' })
+ */
+export function sayfaMetasiniGuncelle({ baslik, aciklama, gorsel }) {
+  const yaz = (secici, nitelik, deger) => {
+    if (!deger) return;
+    const oge = document.querySelector(secici);
+    if (oge) oge.setAttribute(nitelik, deger);
+  };
+  if (baslik) document.title = baslik;
+  const kisa = aciklama ? String(aciklama).replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+  yaz('meta[property="og:title"]', 'content', baslik);
+  yaz('meta[name="description"]', 'content', kisa);
+  yaz('meta[property="og:description"]', 'content', kisa);
+  yaz('meta[property="og:image"]', 'content', gorsel);
+  if (gorsel) yaz('meta[name="twitter:card"]', 'content', 'summary_large_image');
+}

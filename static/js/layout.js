@@ -217,6 +217,8 @@ export function altBilgiyiYerlestir(kap = null) {
       ]),
       el('nav', { 'aria-label': 'Alt bilgi' }, [
         el('ul', {}, [
+          el('li', {}, [el('a', { href: '/yardim.html', text: 'Yardım' })]),
+          el('li', {}, [el('a', { href: '/kurallar.html', text: 'Topluluk kuralları' })]),
           el('li', {}, [el('a', { href: '/kvkk.html', text: 'KVKK Aydınlatma Metni' })]),
           el('li', {}, [el('a', { href: '/kvkk.html#iletisim', text: 'İletişim' })])
         ])

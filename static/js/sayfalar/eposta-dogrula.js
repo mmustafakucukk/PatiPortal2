@@ -33,7 +33,7 @@ async function baslat() {
   }
   if (!kullanici) {
     icerikDegistir(kap, [
-      el('h1', { text: 'E-postanı doğrula' }),
+      el('h2', { text: 'E-postanı doğrula' }),
       el('p', { class: 'sayfa-giris', text: 'Devam etmek için önce giriş yapmalısın.' }),
       el('a', { class: 'btn btn-ana btn-blok', href: girisAdresi('/eposta-dogrula.html'), text: 'Giriş yap' })
     ]);
@@ -103,7 +103,7 @@ function bekleniyorEkrani(kullanici) {
     }
   }));
   icerikDegistir(kap, [
-    el('h1', { text: 'E-postanı doğrula' }),
+    el('h2', { text: 'E-postanı doğrula' }),
     el('p', { class: 'sayfa-giris', text: `${kullanici.email} adresine bir doğrulama bağlantısı göndereceğiz. İlan açmak, başvuru yapmak ve mesajlaşmak için doğrulama gerekir.` }),
     gonder,
     sonuc

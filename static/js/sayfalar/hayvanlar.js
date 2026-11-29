@@ -5,6 +5,7 @@
 import { el, icerikDegistir } from '../dom.js';
 import { apiGet, sayfaliYanit, hayvanTurleriniGetir } from '../api.js';
 import { SEHIRLER } from '../sehirler.js';
+import { yayindakiIlanParametresi } from '../auth.js';
 import { aramaFiltresi, aramayiKaydet } from '../kayitli-arama.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
 import { yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, debounce, cekmeceAc, sayiFormatla } from '../ui.js';
@@ -219,7 +220,7 @@ async function listele() {
   liste.setAttribute('aria-busy', 'true');
   try {
     // Backend yalnızca yayındaki ilanları döner
-    const sonuc = sayfaliYanit(await apiGet('/api/animals', apiParametreleri()));
+    const sonuc = sayfaliYanit(await apiGet('/api/animals', { ...apiParametreleri(), ...(await yayindakiIlanParametresi()) }));
     if (no !== istekNo) return; // daha yeni bir istek var
 
     // İstenen sayfa son sayfadan büyükse sunucu son sayfayı döner

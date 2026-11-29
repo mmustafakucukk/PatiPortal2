@@ -6,9 +6,9 @@
 // =============================================================================
 import { el, icerikDegistir, sayiParametresi } from '../dom.js';
 import { apiGet, apiPost, apiDelete, sayfaliYanit, ApiHatasi } from '../api.js';
-import { mevcutKullanici } from '../auth.js';
+import { mevcutKullanici, yayindakiIlanParametresi } from '../auth.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
-import { hataGoster, hataMetni, toast, onayIste, ayYil, tarihFormatla } from '../ui.js';
+import { hataGoster, hataMetni, toast, onayIste, ayYil, tarihFormatla, sayfaMetasiniGuncelle } from '../ui.js';
 import { FOTOGRAF_YOK_KUCUK, hayvanKarti, ekmekKirintisi, sayfaMesaji } from '../kartlar.js';
 import { sikayetBaglantisi } from '../sikayet.js';
 
@@ -34,7 +34,7 @@ async function yukle() {
     else hataGoster(kap, hataMetni(hata), yukle);
     return;
   }
-  document.title = `${profil.ad} – PatiPortal`;
+  sayfaMetasiniGuncelle({ baslik: `${profil.ad} – PatiPortal`, aciklama: profil.hakkinda || `${profil.ad} PatiPortal'da hayvan sahiplendiriyor.` });
   const ben = await mevcutKullanici().catch(() => null);
   ciz(profil, ben);
   ilanlariYukle();
@@ -127,7 +127,7 @@ function engelDugmesi(p) {
 async function ilanlariYukle() {
   const k = document.getElementById('profil-ilanlari');
   try {
-    const s = sayfaliYanit(await apiGet('/api/animals', { sahip_id: id, limit: 12 }));
+    const s = sayfaliYanit(await apiGet('/api/animals', { sahip_id: id, limit: 12, ...(await yayindakiIlanParametresi()) }));
     icerikDegistir(k, s.kayitlar.length ? s.kayitlar.map((h) => hayvanKarti(h, { favori: true })) : el('p', { class: 'metin-ikincil', text: 'Şu an yayında ilanı yok.' }));
   } catch (hata) {
     hataGoster(k, hataMetni(hata), ilanlariYukle);

@@ -4,7 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Kayıt ol – PatiPortal</title>
-  <meta name="robots" content="noindex">
+  <meta name="description" content="PatiPortal'a ücretsiz kayıt ol; ilan aç, başvur ve hayvanseverlerle mesajlaş.">
+  <meta name="theme-color" content="#1F5F5B">
+  <meta name="robots" content="noindex, nofollow">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PatiPortal">
+  <meta property="og:locale" content="tr_TR">
+  <meta property="og:title" content="Kayıt ol – PatiPortal">
+  <meta property="og:description" content="PatiPortal'a ücretsiz kayıt ol; ilan aç, başvur ve hayvanseverlerle mesajlaş.">
+  <meta property="og:image" content="/static/img/apple-touch-icon.png">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/static/img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
@@ -14,6 +23,9 @@
   <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
+<noscript>
+  <div style="padding:16px;background:#FCE9D2;color:#8A4B0F;text-align:center;font-family:system-ui,sans-serif">PatiPortal'ı kullanmak için tarayıcında JavaScript'in açık olması gerekir.</div>
+</noscript>
 <div id="ust-menu"></div>
 
 <main id="icerik" class="dar-sayfa">
@@ -64,7 +76,7 @@
       <div class="form-alan">
         <label class="secim-kutusu secim-kutusu-ust">
           <input type="checkbox" name="sartlar_onay" required>
-          <span>Kullanım şartlarını ve topluluk kurallarını kabul ediyorum: hayvan satmayacağım, ücret veya kapora istemeyeceğim.</span>
+          <span><a href="/kurallar.html" target="_blank" rel="noopener">Topluluk kurallarını</a> ve kullanım şartlarını kabul ediyorum: hayvan satmayacağım, ücret veya kapora istemeyeceğim.</span>
         </label>
       </div>
       <button class="btn btn-ana btn-blok" type="submit">Kayıt ol</button>
