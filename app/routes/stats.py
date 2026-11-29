@@ -1,14 +1,14 @@
 """
-İstatistikler – Bölüm 3 (API.md bölüm 7)
+İstatistikler – PatiPortal 2
 
-GET /api/stats/public  Herkes   Anasayfa sayaçları
-GET /api/stats         Görevli  Barınak/panel özet istatistikleri
+GET /api/stats/public  Herkes     Anasayfa sayaçları (yayındaki/acil ilan, sahiplendirilen, kullanıcı)
+GET /api/stats         Moderatör  Yönetim ve moderasyon özet istatistikleri
 """
 
 from flask import Blueprint
 
 from app.services import istatistik_servisi
-from app.utils.decorators import gorevli_gerekli
+from app.utils.decorators import moderator_gerekli
 from app.utils.responses import basarili_yanit
 
 stats_bp = Blueprint("stats", __name__, url_prefix="/api/stats")
@@ -20,6 +20,6 @@ def kamu_istatistikleri():
 
 
 @stats_bp.get("")
-@gorevli_gerekli
-def panel_istatistikleri():
-    return basarili_yanit(istatistik_servisi.panel_istatistikleri())
+@moderator_gerekli
+def yonetim_istatistikleri():
+    return basarili_yanit(istatistik_servisi.yonetim_istatistikleri())

@@ -98,6 +98,21 @@ def hayvan_fotografi_dosyalarini_sil(kok):
         (hedef / HayvanFotografi.dosya_ismi(kok, boyut_adi)).unlink(missing_ok=True)
 
 
+def tek_fotograf_kaydet(resim, alt_klasor, maks_piksel=1000):
+    """Profil veya sahiplendirme güncelleme fotoğrafını tek WEBP dosyası olarak kaydeder."""
+    resim = _temizle(resim)
+    kok = secrets.token_hex(16)
+    hedef = klasor(alt_klasor)
+    resim.thumbnail((maks_piksel, maks_piksel), Image.Resampling.LANCZOS)
+    resim.save(hedef / f"{kok}.webp", "WEBP", quality=82, method=4)
+    return kok
+
+
+def tek_fotograf_sil(alt_klasor, kok):
+    if kok:
+        (klasor(alt_klasor) / f"{kok}.webp").unlink(missing_ok=True)
+
+
 def belge_kaydet(dosya, alan="belge"):
     """Aşı belgesini (PDF veya resim) kaydeder, dosya adını döndürür."""
     uzanti = Path(dosya.filename or "").suffix.lower()

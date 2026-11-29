@@ -1,16 +1,5 @@
 """
-Aşı karnesi iş kuralları.
-
-"Açık doz": sonraki_tarih'i olan ve aynı aşının daha yeni bir dozu henüz girilmemiş kayıt.
-  - Yaklaşan aşılar  = açık dozlardan sonraki_tarih'i önümüzdeki N gün içinde olanlar
-  - Gecikmiş aşılar  = açık dozlardan sonraki_tarih'i geçmiş olanlar
-
-"Aşıları tam": Hayvanın türü için zorunlu olan aşıların hepsi en az bir kez yapılmış
-VE gecikmiş açık dozu yok. (Zorunlu aşılar "Aşı Gereklilikleri" tablosundan gelir.)
-
-Bu kural iki yerde hesaplanır ve ikisi aynı sonucu verir (testler bunu kontrol eder):
-  - asilari_tam_ifadesi(): SQL'de (liste filtresi ve kartlardaki rozet için, toplu)
-  - asi_karnesi():         Python'da (detay sayfasındaki karne için)
+Aşı karnesi iş kuralları – PatiPortal 2.
 """
 
 from datetime import date, timedelta
@@ -21,11 +10,13 @@ from sqlalchemy import and_, exists, or_
 from sqlalchemy.orm import aliased, contains_eager, joinedload, selectinload
 
 from app.extensions import db
-from app.models import AsiGerekliligi, AsiTuru, Hayvan, HayvanAsisi, Kurum
-from app.sabitler import AsiDurumu, HayvanDurumu, Islem
+from app.models import AsiGerekliligi, AsiTuru, Favori, Hayvan, HayvanAsisi
+from app.sabitler import AsiDurumu, BildirimTuru, HedefTuru, IlanDurumu, Islem
 from app.services import dosyalar
-from app.services.kurum_yetkisi import kurum_filtresi, kurum_yetkisi_kontrol
+from app.services.bildirim_servisi import bildirim_olustur
 from app.services.ortak import bul_veya_404, logla
+from app.services.sahiplik_yetkisi import ilan_sahibi_kontrol
+from app.services.tur_servisi import tekrar_araligi
 from app.utils.hatalar import ApiHatasi
 
 
@@ -46,15 +37,12 @@ def acik_doz_kosulu(asi=HayvanAsisi):
 
 def asilari_tam_ifadesi():
     """Hayvan sorgularında kullanılan, hayvanın aşılarının tam olup olmadığını veren SQL koşulu."""
-    # Türün zorunlu aşılarını, bu hayvanın yapılmış aşılarıyla LEFT JOIN yap;
-    # eşleşmeyen (yapılmamış) bir zorunlu aşı varsa eksik vardır.
-    # Not: Hayvan'a sadece bir seviye içeride başvuruluyor; iki seviye iç içe EXISTS'te
-    # SQLAlchemy Hayvan'ı dış sorguya bağlamıyor ve sonuç yanlış çıkıyordu.
     yapilan = aliased(HayvanAsisi)
     eksik_zorunlu_asi_var = (
         db.select(AsiGerekliligi.id)
         .join_from(
-            AsiGerekliligi, yapilan,
+            AsiGerekliligi,
+            yapilan,
             and_(yapilan.asi_turu_id == AsiGerekliligi.asi_turu_id, yapilan.hayvan_id == Hayvan.id),
             isouter=True,
         )
@@ -104,10 +92,11 @@ def zorunlu_asi_turleri(hayvan_turu_id):
 def hayvanin_asilarini_yukle(hayvan_id):
     """Karne için hayvanı aşıları ve ilişkileriyle birlikte tek seferde çeker."""
     return bul_veya_404(
-        Hayvan, hayvan_id, "Hayvan bulunamadı.",
+        Hayvan,
+        hayvan_id,
+        "İlan bulunamadı.",
         secenekler=[
             selectinload(Hayvan.asilar).joinedload(HayvanAsisi.asi_turu),
-            selectinload(Hayvan.asilar).joinedload(HayvanAsisi.uygulayan_kurum),
             selectinload(Hayvan.fotograflar),
             joinedload(Hayvan.tur),
         ],
@@ -117,7 +106,6 @@ def hayvanin_asilarini_yukle(hayvan_id):
 def asi_karnesi(hayvan):
     asilar = sorted(hayvan.asilar, key=lambda a: (a.uygulama_tarihi, a.id), reverse=True)
 
-    # Her aşı türünün en yeni dozu "açık"tır; eskilerin sonraki dozu zaten yapılmıştır.
     en_yeni_doz = {}
     for asi in asilar:
         en_yeni_doz.setdefault(asi.asi_turu_id, asi.id)
@@ -136,26 +124,27 @@ def asi_karnesi(hayvan):
     }
 
 
-# ------------------------------------------------------------------ Panel listeleri
-def _panel_asi_sorgusu():
-    """Sahiplendirilmemiş hayvanların açık dozları (görevli sadece kendi kurumlarını görür)."""
-    sorgu = (
+# ------------------------------------------------------------------ Kullanıcının aşı takibi
+def _kullanici_asi_sorgusu():
+    """Kullanıcının kendi ilanlarındaki sahiplendirilmemiş hayvanların açık dozları."""
+    return (
         db.select(HayvanAsisi)
         .join(HayvanAsisi.hayvan)
-        .where(acik_doz_kosulu(), Hayvan.durum != HayvanDurumu.SAHIPLENDIRILDI)
+        .where(
+            acik_doz_kosulu(),
+            Hayvan.sahip_id == current_user.id,
+            Hayvan.durum.notin_([IlanDurumu.SAHIPLENDIRILDI, IlanDurumu.KAPATILDI]),
+        )
         .options(
             contains_eager(HayvanAsisi.hayvan).selectinload(Hayvan.fotograflar),
             contains_eager(HayvanAsisi.hayvan).joinedload(Hayvan.tur),
             joinedload(HayvanAsisi.asi_turu),
-            joinedload(HayvanAsisi.uygulayan_kurum),
         )
         .order_by(HayvanAsisi.sonraki_tarih, Hayvan.ad)
     )
-    kosul = kurum_filtresi(Hayvan.kurum_id)
-    return sorgu if kosul is None else sorgu.where(kosul)
 
 
-def _panel_listesi(sorgu):
+def _takip_listesi(sorgu):
     return [
         {**asi.to_dict(durum=asi_durumu(asi, acik_doz_mu=True)), "hayvan": asi.hayvan.ozet()}
         for asi in db.session.scalars(sorgu)
@@ -164,23 +153,21 @@ def _panel_listesi(sorgu):
 
 def yaklasan_asilar(gun):
     bugun = date.today()
-    sorgu = _panel_asi_sorgusu().where(
+    sorgu = _kullanici_asi_sorgusu().where(
         HayvanAsisi.sonraki_tarih.between(bugun, bugun + timedelta(days=gun))
     )
-    return _panel_listesi(sorgu)
+    return _takip_listesi(sorgu)
 
 
 def gecikmis_asilar():
-    sorgu = _panel_asi_sorgusu().where(HayvanAsisi.sonraki_tarih < date.today())
-    return _panel_listesi(sorgu)
+    sorgu = _kullanici_asi_sorgusu().where(HayvanAsisi.sonraki_tarih < date.today())
+    return _takip_listesi(sorgu)
 
 
 # ------------------------------------------------------------------ Ekleme / güncelleme / silme
-def _iliskileri_kontrol(asi_turu_id=None, uygulayan_kurum_id=None):
+def _asi_turu_kontrol(asi_turu_id=None):
     if asi_turu_id is not None and db.session.get(AsiTuru, asi_turu_id) is None:
         raise ApiHatasi.alan("asi_turu_id", "Böyle bir aşı türü yok.")
-    if uygulayan_kurum_id is not None and db.session.get(Kurum, uygulayan_kurum_id) is None:
-        raise ApiHatasi.alan("uygulayan_kurum_id", "Böyle bir kurum yok.")
 
 
 def _tarihleri_kontrol(asi):
@@ -189,20 +176,48 @@ def _tarihleri_kontrol(asi):
 
 
 def asi_ekle(hayvan, veri):
-    kurum_yetkisi_kontrol(hayvan.kurum_id)
-    _iliskileri_kontrol(veri["asi_turu_id"], veri.get("uygulayan_kurum_id"))
+    ilan_sahibi_kontrol(hayvan)
+    _asi_turu_kontrol(veri["asi_turu_id"])
+
+    veri = dict(veri)
+    if veri.get("sonraki_tarih") is None:
+        aralik = tekrar_araligi(hayvan.tur_id, veri["asi_turu_id"])
+        if aralik:
+            veri["sonraki_tarih"] = veri["uygulama_tarihi"] + timedelta(days=aralik)
 
     asi = HayvanAsisi(hayvan=hayvan, giren_id=current_user.id, **veri)
     _tarihleri_kontrol(asi)
     db.session.add(asi)
     logla(Islem.ASI_EKLENDI, asi, f"{hayvan.ad}: aşı türü #{veri['asi_turu_id']} eklendi")
+
+    # İlanı favorisine eklemiş kullanıcılara yeni aşı bildirimi gönder
+    favori_kullanicilar = db.session.scalars(
+        db.select(Favori.kullanici_id).where(
+            Favori.hayvan_id == hayvan.id,
+            Favori.kullanici_id != current_user.id,
+        )
+    ).all()
+    for kid in favori_kullanicilar:
+        bildirim_olustur(
+            kid,
+            BildirimTuru.FAVORI_GUNCELLENDI,
+            f"{hayvan.ad} için yeni aşı kaydı eklendi",
+            f"Favorilerinizdeki {hayvan.ad} ilanının aşı karnesi güncellendi.",
+            HedefTuru.HAYVAN,
+            hayvan.id,
+        )
+
     db.session.commit()
-    return asi
+    return bul_veya_404(
+        HayvanAsisi,
+        asi.id,
+        secenekler=[joinedload(HayvanAsisi.asi_turu)],
+    )
 
 
 def asi_guncelle(asi, degisiklikler):
-    kurum_yetkisi_kontrol(asi.hayvan.kurum_id)
-    _iliskileri_kontrol(degisiklikler.get("asi_turu_id"), degisiklikler.get("uygulayan_kurum_id"))
+    ilan_sahibi_kontrol(asi.hayvan)
+    _asi_turu_kontrol(degisiklikler.get("asi_turu_id"))
 
     for alan, deger in degisiklikler.items():
         setattr(asi, alan, deger)
@@ -213,16 +228,16 @@ def asi_guncelle(asi, degisiklikler):
 
 
 def asi_sil(asi):
-    kurum_yetkisi_kontrol(asi.hayvan.kurum_id)
+    ilan_sahibi_kontrol(asi.hayvan)
     belge = asi.belge_dosyasi
     logla(Islem.ASI_SILINDI, asi, f"{asi.hayvan.ad}: {asi.asi_turu.ad} ({asi.uygulama_tarihi}) silindi")
     db.session.delete(asi)
     db.session.commit()
-    dosyalar.belge_sil(belge)  # dosya, kayıt silindikten sonra silinir
+    dosyalar.belge_sil(belge)
 
 
 def belge_yukle(asi, dosya):
-    kurum_yetkisi_kontrol(asi.hayvan.kurum_id)
+    ilan_sahibi_kontrol(asi.hayvan)
     if dosya is None or not dosya.filename:
         raise ApiHatasi.alan("belge", "Bir dosya seçin.")
 

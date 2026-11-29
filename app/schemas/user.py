@@ -1,104 +1,51 @@
-import re
-from marshmallow import ValidationError, fields, validate
+from marshmallow import ValidationError, fields, validates_schema
 
-from app.sabitler import KurumTuru, Rol
-from app.schemas.base import TemelSema, telefon_dogrula
-from app.schemas.ortak import Sema, mantiksal, metin, secim
-
-GECERLI_ROLLER = [uye.value for uye in Rol]
+from app.sabitler import Rol, TelefonGorunurluk
+from app.schemas.base import telefon_dogrula
+from app.schemas.ortak import Sema, mantiksal, metin, secim, sehir, tam_sayi
 
 
-def kurum_telefon_dogrula(deger):
-    if not deger:
-        return
-    rakamlar = re.sub(r"\D", "", deger)
-    if not (7 <= len(rakamlar) <= 15) or not re.fullmatch(r"[\d\s+\-()]+", deger):
-        raise ValidationError("Geçerli bir telefon numarası giriniz.")
+class ProfilGuncelleSemasi(Sema):
+    ad_soyad = metin(100, en_az=2)
+    telefon = fields.String(
+        allow_none=True,
+        validate=telefon_dogrula,
+        error_messages={"invalid": "Metin olmalıdır."},
+    )
+    sehir = sehir()
+    ilce = metin(50)
+    hakkinda = metin(500)
+    onceden_hayvan_bakti = mantiksal()
+    telefon_gorunurluk = secim(TelefonGorunurluk)
+
+
+class DeneyimSemasi(Sema):
+    hayvan_turu_id = tam_sayi(en_az=1)
+    diger_tur = metin(30, en_az=2)
+    sure_ay = tam_sayi(zorunlu=True, en_az=1, en_fazla=600)
+    hala_yaninda = mantiksal(varsayilan=False)
+    aciklama = metin(300)
+
+    @validates_schema
+    def tur_kontrolu(self, veri, **kwargs):
+        tur_var = veri.get("hayvan_turu_id") is not None
+        diger_var = veri.get("diger_tur") is not None
+        if tur_var == diger_var:
+            raise ValidationError(
+                "hayvan_turu_id veya diger_tur alanlarından tam olarak biri doldurulmalıdır.",
+                "hayvan_turu_id",
+            )
 
 
 class KullaniciFiltreSemasi(Sema):
     rol = secim(Rol)
     aktif = mantiksal()
+    askiya_alindi = mantiksal()
     arama = metin(100)
-
-
-class KullaniciOlusturSemasi(TemelSema):
-    ad_soyad = fields.String(
-        required=True,
-        validate=validate.Length(min=2, max=100, error="Ad soyad 2 ile 100 karakter arasında olmalıdır."),
-        error_messages={"required": "Ad soyad zorunludur."},
-    )
-    email = fields.Email(
-        required=True,
-        validate=validate.Length(max=120),
-        error_messages={"required": "E-posta zorunludur.", "invalid": "Geçerli bir e-posta adresi giriniz."},
-    )
-    telefon = fields.String(
-        required=True,
-        validate=telefon_dogrula,
-        error_messages={"required": "Telefon numarası zorunludur."},
-    )
-    sifre = fields.String(
-        required=True,
-        validate=validate.Length(min=8, max=128, error="Şifre en az 8 karakter olmalıdır."),
-        error_messages={"required": "Şifre zorunludur."},
-    )
-    rol = fields.String(
-        load_default=Rol.GOREVLI.value,
-        validate=validate.OneOf(GECERLI_ROLLER, error="Geçersiz rol seçimi."),
-    )
+    sayfa = tam_sayi(en_az=1, varsayilan=1)
+    limit = tam_sayi(en_az=1, en_fazla=100, varsayilan=20)
 
 
 class KullaniciGuncelleSemasi(Sema):
-    ad_soyad = metin(100, en_az=2)
-    telefon = fields.String(validate=telefon_dogrula)
     rol = secim(Rol)
     aktif = mantiksal()
-
-
-class KurumFiltreSemasi(Sema):
-    tur = secim(KurumTuru)
-    aktif = mantiksal()
-
-
-class KurumOlusturSemasi(Sema):
-    ad = metin(150, zorunlu=True, en_az=2)
-    tur = secim(KurumTuru, varsayilan=KurumTuru.BARINAK)
-    adres = metin(500, en_az=5)
-    telefon = fields.String(
-        load_default=None,
-        allow_none=True,
-        validate=[validate.Length(max=20), kurum_telefon_dogrula],
-    )
-    email = fields.Email(
-        load_default=None,
-        allow_none=True,
-        validate=validate.Length(max=120),
-        error_messages={"invalid": "Geçerli bir e-posta adresi giriniz."},
-    )
-
-
-class KurumGuncelleSemasi(Sema):
-    ad = metin(150, en_az=2)
-    tur = secim(KurumTuru)
-    adres = metin(500, en_az=5)
-    telefon = fields.String(
-        allow_none=True,
-        validate=[validate.Length(max=20), kurum_telefon_dogrula],
-    )
-    email = fields.Email(
-        allow_none=True,
-        validate=validate.Length(max=120),
-        error_messages={"invalid": "Geçerli bir e-posta adresi giriniz."},
-    )
-    aktif = mantiksal()
-
-
-class KurumGorevliAtaSemasi(Sema):
-    user_id = fields.Integer(
-        required=True,
-        strict=True,
-        validate=validate.Range(min=1, error="Geçerli bir kullanıcı ID giriniz."),
-        error_messages={"required": "Kullanıcı ID zorunludur.", "invalid": "Kullanıcı ID tam sayı olmalıdır."},
-    )
-    gorev_tanimi = metin(50, varsayilan="gorevli")
