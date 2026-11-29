@@ -1,17 +1,17 @@
 // =============================================================================
 // sayfalar/yonetim-asi-turleri.js – Aşı türleri ve aşı gereklilikleri
 // Gereklilik tablosu: satırlar aşı türleri, sütunlar hayvan türleri; hücrede
-// onay kutusu ("bu tür için zorunlu"). Değişiklikler işaretlenir ve "Kaydet" ile
-// toplu gönderilir: değişen her hayvan türü için
-//   PUT /api/hayvan-turleri/<id>/zorunlu-asilar { asi_turu_idleri: [...] }
-// (API türün listesini gönderilenle değiştirir). Backend'de tekrar aralığı alanı
-// yok; hücrede yalnızca onay kutusu vardır.
-// Aşı türleri: liste ve ekleme (düzenleme/silme backend'de yok).
+// onay kutusu ("bu tür için zorunlu") ve tekrar aralığı (gün). Değişiklikler işaretlenir
+// ve "Kaydet" ile toplu gönderilir: değişen her hayvan türü için
+//   PUT /api/hayvan-turleri/<id>/zorunlu-asilar { asilar: [{ asi_turu_id, tekrar_araligi_gun }] }
+// (API türün listesini gönderilenle değiştirir). Tekrar aralığı, aşı girilirken sonraki doz
+// tarihi boş bırakılırsa otomatik hesaplamada kullanılır.
+// Aşı türleri: liste, ekleme, düzenleme (PUT) ve silme (DELETE; hiç uygulanmadıysa).
 // ?#tur-<id> ile gelinirse o hayvan türünün sütunu vurgulanır.
 // =============================================================================
 import { el, ikon, icerikDegistir } from '../dom.js';
-import { apiGet, apiPost, apiPut, ApiHatasi } from '../api.js';
-import { yonetimSayfasi } from '../yonetim.js';
+import { apiGet, apiPost, apiPut, apiDelete, ApiHatasi } from '../api.js';
+import { yonetimSayfasi, islemMenusu } from '../yonetim.js';
 import {
   yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, toast, onayIste, modalAc, butonBekle,
   formHatalariniGoster, formHatalariniTemizle, istegeBagli
@@ -22,8 +22,11 @@ const asiListesi = document.getElementById('asi-listesi');
 
 let hayvanTurleri = [];  // [{ id, ad, zorunlu_asilar }]
 let asiTurleri = [];     // [{ id, ad, aciklama }]
-let kayitli = new Map(); // hayvan türü id → Set(aşı türü id)  (sunucudaki hâl)
-let secili = new Map();  // hayvan türü id → Set(aşı türü id)  (ekrandaki hâl)
+let kayitli = new Map(); // hayvan türü id → Map(aşı türü id → tekrar aralığı gün | null)  (sunucudaki hâl)
+let secili = new Map();  // aynı yapı (ekrandaki hâl)
+
+const kopyala = (harita) => new Map([...harita].map(([id, m]) => [id, new Map(m)]));
+const gereklilikHaritasi = (t) => new Map(t.zorunlu_asilar.map((a) => [a.id, a.tekrar_araligi_gun ?? null]));
 let kaydediliyor = false;
 
 baslat();
@@ -61,8 +64,8 @@ async function yukle() {
   // Tablo sırası: hayvan türleri ekleniş sırasıyla, aşılar alfabetik (Türkçe)
   hayvanTurleri.sort((x, y) => x.id - y.id);
   asiTurleri.sort((x, y) => x.ad.localeCompare(y.ad, 'tr'));
-  kayitli = new Map(hayvanTurleri.map((t) => [t.id, new Set(t.zorunlu_asilar.map((a) => a.id))]));
-  secili = new Map([...kayitli].map(([id, kume]) => [id, new Set(kume)]));
+  kayitli = new Map(hayvanTurleri.map((t) => [t.id, gereklilikHaritasi(t)]));
+  secili = kopyala(kayitli);
   tabloyuCiz();
   asiListesiniCiz();
   sutunuVurgula();
@@ -72,7 +75,10 @@ async function yukle() {
 // Değişiklik takibi
 // -----------------------------------------------------------------------------
 function farkliMi(turId, asiId) {
-  return kayitli.get(turId).has(asiId) !== secili.get(turId).has(asiId);
+  const k = kayitli.get(turId);
+  const s = secili.get(turId);
+  if (k.has(asiId) !== s.has(asiId)) return true;
+  return k.has(asiId) && k.get(asiId) !== s.get(asiId);
 }
 
 function degisenTurler() {
@@ -126,11 +132,26 @@ function tabloyuCiz() {
         'aria-label': `${a.ad}, ${t.ad} için zorunlu`,
         dataset: { tur: t.id, asi: a.id }
       });
-      const hucre = el('td', { dataset: { tur: t.id } }, [el('label', { class: 'gereklilik-kutu' }, [kutu])]);
+      const gun = el('input', {
+        type: 'number', min: '1', max: '3650', step: '1', placeholder: 'gün',
+        'aria-label': `${a.ad}, ${t.ad} için tekrar aralığı (gün)`,
+        value: secili.get(t.id).get(a.id) ?? '',
+        style: { width: '88px', marginTop: '4px', marginInline: 'auto', display: 'block', textAlign: 'center' }, dataset: { tur: t.id, asiGun: a.id }
+      });
+      gun.hidden = !kutu.checked;
+      const hucre = el('td', { dataset: { tur: t.id } }, [el('label', { class: 'gereklilik-kutu' }, [kutu]), gun]);
+      gun.addEventListener('input', () => {
+        const n = Number(gun.value);
+        secili.get(t.id).set(a.id, Number.isInteger(n) && n >= 1 && n <= 3650 ? n : null);
+        hucre.classList.toggle('degisti', farkliMi(t.id, a.id));
+        cubuguGuncelle();
+      });
       kutu.addEventListener('change', () => {
-        const kume = secili.get(t.id);
-        if (kutu.checked) kume.add(a.id);
-        else kume.delete(a.id);
+        const harita = secili.get(t.id);
+        if (kutu.checked) harita.set(a.id, null);
+        else harita.delete(a.id);
+        gun.hidden = !kutu.checked;
+        if (!kutu.checked) gun.value = '';
         hucre.classList.toggle('degisti', farkliMi(t.id, a.id));
         document.getElementById(`sutun-sayi-${t.id}`).textContent = zorunluSayisiMetni(t.id);
         cubuguGuncelle();
@@ -149,7 +170,7 @@ function tabloyuCiz() {
     ]),
     el('div', { class: 'gereklilik-aciklama' }, [
       el('span', {}, [el('i', { 'aria-hidden': 'true' }), 'Kaydedilmemiş değişiklik']),
-      el('span', { text: 'Tekrar aralığı (gün) backend\'de tanımlı değil; sonraki doz tarihi aşı girilirken elle yazılır.' })
+      el('span', { text: 'Tekrar aralığı (gün) isteğe bağlıdır; doluysa aşı girilirken sonraki doz tarihi otomatik hesaplanır.' })
     ]),
     el('div', { class: 'kaydet-cubugu', role: 'region', 'aria-label': 'Gereklilik değişiklikleri' }, [
       durumMetni,
@@ -174,7 +195,7 @@ function cubuguGuncelle() {
 async function geriAl() {
   const onay = await onayIste('Kaydedilmemiş tüm işaretler son kaydedilen hâle döner.', { baslik: 'Değişiklikler geri alınsın mı?', onayMetni: 'Geri al' });
   if (!onay) return;
-  secili = new Map([...kayitli].map(([id, kume]) => [id, new Set(kume)]));
+  secili = kopyala(kayitli);
   tabloyuCiz();
   sutunuVurgula();
 }
@@ -187,9 +208,10 @@ async function kaydet() {
   const hatalar = [];
   for (const t of turler) {
     try {
-      const guncel = await apiPut(`/api/hayvan-turleri/${t.id}/zorunlu-asilar`, { asi_turu_idleri: [...secili.get(t.id)] });
-      kayitli.set(t.id, new Set(guncel.zorunlu_asilar.map((a) => a.id)));
-      secili.set(t.id, new Set(kayitli.get(t.id)));
+      const asilar = [...secili.get(t.id)].map(([asiId, gun]) => ({ asi_turu_id: asiId, ...(gun ? { tekrar_araligi_gun: gun } : {}) }));
+      const guncel = await apiPut(`/api/hayvan-turleri/${t.id}/zorunlu-asilar`, { asilar });
+      kayitli.set(t.id, gereklilikHaritasi(guncel));
+      secili.set(t.id, new Map(kayitli.get(t.id)));
     } catch (hata) {
       hatalar.push(`${t.ad}: ${hata instanceof ApiHatasi ? hata.message : hataMetni(hata)}`);
     }
@@ -234,7 +256,8 @@ function asiListesiniCiz() {
         el('thead', {}, [el('tr', {}, [
           el('th', { scope: 'col', text: 'Aşı' }),
           el('th', { scope: 'col', text: 'Açıklama' }),
-          el('th', { scope: 'col', text: 'Zorunlu olduğu türler' })
+          el('th', { scope: 'col', text: 'Zorunlu olduğu türler' }),
+          el('th', { scope: 'col' }, [el('span', { class: 'gizli-erisim', text: 'İşlemler' })])
         ])]),
         el('tbody', {}, asiTurleri.map((a) => {
           const turler = zorunluOlduguTurler(a.id);
@@ -243,31 +266,41 @@ function asiListesiniCiz() {
             el('td', { 'data-etiket': 'Açıklama', text: a.aciklama || '—' }),
             el('td', { 'data-etiket': 'Zorunlu olduğu türler' }, [turler.length
               ? el('div', { class: 'rozet-grubu' }, turler.map((ad) => el('span', { class: 'rozet rozet-bilgi', text: ad })))
-              : el('span', { class: 'metin-ikincil', text: 'İsteğe bağlı' })])
+              : el('span', { class: 'metin-ikincil', text: 'İsteğe bağlı' })]),
+            el('td', {}, [el('div', { class: 'tablo-eylem' }, [islemMenusu(a.ad, [
+              { metin: 'Düzenle', ikon: 'duzenle', tikla: () => asiTuruFormuAc(a) },
+              { metin: 'Sil', ikon: 'cop', tehlike: true, tikla: (d) => asiTuruSil(a, d) }
+            ])])])
           ]);
         }))
       ])
     ]),
-    el('p', { class: 'form-yardim', style: { marginTop: '12px' }, text: 'Aşı türünü düzenleme ve silme backend\'de henüz yok.' })
+    el('p', { class: 'form-yardim', style: { marginTop: '12px' }, text: 'Hiç uygulanmamış aşı türleri silinebilir; karnelerde kaydı olan aşı silinemez.' })
   ]);
 }
 
 function asiTuruEkleAc() {
+  asiTuruFormuAc(null);
+}
+
+/** Aşı türü formu: mevcut verilirse düzenleme (PUT), verilmezse ekleme (POST). */
+function asiTuruFormuAc(mevcut) {
+  const duzenleme = !!mevcut;
   const formId = 'asi-turu-ekle';
   const af = el('form', { id: formId, novalidate: true }, [
     el('div', { class: 'form-alan' }, [
       el('label', { for: `${formId}-ad`, text: 'Aşı adı' }),
-      el('input', { id: `${formId}-ad`, name: 'ad', type: 'text', maxlength: '50', autocomplete: 'off', required: true, placeholder: 'Ör. Lösemi' })
+      el('input', { id: `${formId}-ad`, name: 'ad', type: 'text', maxlength: '50', autocomplete: 'off', required: true, placeholder: 'Ör. Lösemi', value: mevcut?.ad || '' })
     ]),
     el('div', { class: 'form-alan' }, [
       el('label', { for: `${formId}-aciklama` }, ['Açıklama ', istegeBagli()]),
-      el('textarea', { id: `${formId}-aciklama`, name: 'aciklama', rows: '2', maxlength: '500', placeholder: 'Ör. Yıllık tekrarlanır.' })
+      el('textarea', { id: `${formId}-aciklama`, name: 'aciklama', rows: '2', maxlength: '500', placeholder: 'Ör. Yıllık tekrarlanır.', text: mevcut?.aciklama || '' })
     ]),
-    el('p', { class: 'form-yardim', text: 'Eklenen aşı tabloya yeni satır olarak gelir; hangi türlerde zorunlu olacağını oradan işaretle.' })
+    !duzenleme && el('p', { class: 'form-yardim', text: 'Eklenen aşı tabloya yeni satır olarak gelir; hangi türlerde zorunlu olacağını oradan işaretle.' })
   ]);
   const vazgec = el('button', { class: 'btn btn-cerceve', type: 'button', text: 'Vazgeç' });
-  const kaydet2 = el('button', { class: 'btn btn-ana', type: 'submit', form: formId, text: 'Ekle' });
-  const modal = modalAc(af, { baslik: 'Yeni aşı türü', alt: [vazgec, kaydet2] });
+  const kaydet2 = el('button', { class: 'btn btn-ana', type: 'submit', form: formId, text: duzenleme ? 'Kaydet' : 'Ekle' });
+  const modal = modalAc(af, { baslik: duzenleme ? `${mevcut.ad} aşısını düzenle` : 'Yeni aşı türü', alt: [vazgec, kaydet2] });
   vazgec.addEventListener('click', modal.kapat);
   af.addEventListener('submit', async (olay) => {
     olay.preventDefault();
@@ -280,6 +313,16 @@ function asiTuruEkleAc() {
     }
     await butonBekle(kaydet2, async () => {
       try {
+        if (duzenleme) {
+          const guncel = await apiPut(`/api/vaccinations/turler/${mevcut.id}`, { ad, aciklama: aciklama || null });
+          modal.kapat();
+          toast(`${guncel.ad} güncellendi.`, 'basari');
+          asiTurleri = asiTurleri.map((x) => (x.id === guncel.id ? guncel : x)).sort((x, y) => x.ad.localeCompare(y.ad, 'tr'));
+          tabloyuCiz();
+          asiListesiniCiz();
+          sutunuVurgula();
+          return;
+        }
         const yeni = await apiPost('/api/vaccinations/turler', aciklama ? { ad, aciklama } : { ad });
         modal.kapat();
         toast(`${yeni.ad} eklendi. Tabloda zorunlu olduğu türleri işaretleyip kaydet.`, 'basari', 6000);
@@ -294,5 +337,20 @@ function asiTuruEkleAc() {
         else formHatalariniGoster(af, {}, hataMetni(hata));
       }
     });
+  });
+}
+
+/** Aşı türünü siler (DELETE /api/vaccinations/turler/<id>); uygulanmış aşı varsa backend 409 verir. */
+async function asiTuruSil(a, dugme) {
+  const onay = await onayIste('Aşının hayvan türlerindeki zorunluluk tanımları da silinir.', { baslik: `${a.ad} aşı türü silinsin mi?`, onayMetni: 'Sil', tehlike: true });
+  if (!onay) return;
+  await butonBekle(dugme, async () => {
+    try {
+      await apiDelete(`/api/vaccinations/turler/${a.id}`);
+      toast(`${a.ad} silindi.`, 'basari');
+      await yukle();
+    } catch (hata) {
+      toast(hataMetni(hata), 'hata', 7000);
+    }
   });
 }
