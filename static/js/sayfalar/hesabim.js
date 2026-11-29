@@ -6,15 +6,16 @@
 // Mesajlaşma /mesajlar.html'de; teslim onayı, değerlendirme ve takip teslim.js'te.
 // =============================================================================
 import { el, ikon, icerikDegistir } from '../dom.js';
-import { apiGet, apiPut, apiPost, apiDelete, ApiHatasi } from '../api.js';
-import { girisGerekli, cikisYap, oturumOnbelleginiTemizle } from '../auth.js';
+import { apiGet, apiPut, apiPost, apiDelete, apiUpload, hayvanTurleriniGetir, ApiHatasi } from '../api.js';
+import { girisGerekli, cikisYap, oturumOnbelleginiTemizle, mevcutKullanici } from '../auth.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
 import { SEHIRLER } from '../sehirler.js';
 import {
   yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, toast, etiket, etiketRozeti, tarihFormatla,
   formHatalariniGoster, formHatalariniTemizle, butonBekle, onayIste, modalAc, telefonGecerliMi
 } from '../ui.js';
-import { hayvanOzetSatiri } from '../kartlar.js';
+import { hayvanOzetSatiri, FOTOGRAF_YOK_KUCUK } from '../kartlar.js';
+import { fotografKucult } from '../fotograf.js';
 import { teslimKarti, tamamlandiGorunumu } from '../teslim.js';
 
 const SEKMELER = ['basvurular', 'gelen', 'sahiplendiklerim', 'profil'];
@@ -275,6 +276,10 @@ function profilCiz() {
     el('div', { class: 'form-alan' }, [el('label', { for: 'p_sehir', text: 'Şehir' }), sehir]),
     el('div', { class: 'form-alan' }, [el('label', { for: 'p_ilce', text: 'İlçe' }), el('input', { id: 'p_ilce', name: 'ilce', type: 'text', maxlength: '50', value: k.ilce || '' })]),
     el('div', { class: 'form-alan' }, [el('label', { for: 'p_hakkinda', text: 'Hakkımda' }), el('textarea', { id: 'p_hakkinda', name: 'hakkinda', rows: '4', maxlength: '1000', text: k.hakkinda || '', placeholder: 'Kısa bir tanıtım; ilan sahipleri başvurunu değerlendirirken görür.' })]),
+    el('div', { class: 'form-alan' }, [
+      el('label', { class: 'secim-kutusu' }, [el('input', { type: 'checkbox', name: 'onceden_hayvan_bakti', checked: !!k.onceden_hayvan_bakti }), ' Daha önce hayvan baktım']),
+      el('p', { class: 'form-yardim', text: 'Deneyim eklediğinde bu kutu otomatik işaretlenir; başvuranı değerlendiren ilan sahipleri bunu görür.' })
+    ]),
     el('button', { class: 'btn btn-ana', type: 'submit', text: 'Profili kaydet' })
   ]);
   form.addEventListener('submit', async (olay) => {
@@ -296,7 +301,8 @@ function profilCiz() {
           telefon_gorunurluk: v.telefon_gorunurluk.value,
           sehir: v.sehir.value || null,
           ilce: v.ilce.value.trim() || null,
-          hakkinda: v.hakkinda.value.trim() || null
+          hakkinda: v.hakkinda.value.trim() || null,
+          onceden_hayvan_bakti: v.onceden_hayvan_bakti.checked
         });
         oturumOnbelleginiTemizle();
         toast('Profilin güncellendi.', 'basari');
@@ -308,7 +314,10 @@ function profilCiz() {
   });
 
   icerikDegistir(kap, [
+    fotoKarti(),
     el('div', { class: 'kart', style: { marginBottom: '16px' } }, [el('h2', { text: 'Profil bilgileri' }), form]),
+    deneyimKarti(),
+    engellenenKarti(),
     sifreKarti(),
     hesapSilKarti()
   ]);
@@ -364,3 +373,207 @@ function hesapSilKarti() {
     sil
   ]);
 }
+
+// -----------------------------------------------------------------------------
+// Profil fotoğrafı: POST/DELETE /api/users/me/profil-foto (alan: fotograf)
+// -----------------------------------------------------------------------------
+function fotoKarti() {
+  const resim = el('img', { src: kullanici.profil_foto_url || FOTOGRAF_YOK_KUCUK, alt: 'Profil fotoğrafın', width: '96', height: '96', style: { width: '96px', height: '96px', borderRadius: '50%', objectFit: 'cover' } });
+  const girdi = el('input', { type: 'file', accept: 'image/*', 'aria-label': 'Profil fotoğrafı seç', hidden: true });
+  const sec = el('button', { class: 'btn btn-cerceve', type: 'button', text: kullanici.profil_foto_url ? 'Fotoğrafı değiştir' : 'Fotoğraf ekle' });
+  const kaldir = el('button', { class: 'btn btn-tehlike', type: 'button', text: 'Kaldır', hidden: !kullanici.profil_foto_url });
+  sec.addEventListener('click', () => girdi.click());
+  girdi.addEventListener('change', async () => {
+    const dosya = girdi.files?.[0];
+    girdi.value = '';
+    if (!dosya) return;
+    await butonBekle(sec, async () => {
+      try {
+        const veri = new FormData();
+        veri.append('fotograf', await fotografKucult(dosya), 'profil.jpg');
+        const yeni = await apiUpload('/api/users/me/profil-foto', veri);
+        kullanici = { ...kullanici, profil_foto_url: yeni?.profil_foto_url || kullanici.profil_foto_url };
+        resim.src = `${kullanici.profil_foto_url}?v=${Date.now()}`;
+        sec.textContent = 'Fotoğrafı değiştir';
+        kaldir.hidden = false;
+        oturumOnbelleginiTemizle();
+        toast('Profil fotoğrafın güncellendi.', 'basari');
+      } catch (hata) {
+        toast(hataMetni(hata), 'hata', 6000);
+      }
+    });
+  });
+  kaldir.addEventListener('click', () => butonBekle(kaldir, async () => {
+    try {
+      await apiDelete('/api/users/me/profil-foto');
+      kullanici = { ...kullanici, profil_foto_url: null };
+      resim.src = FOTOGRAF_YOK_KUCUK;
+      sec.textContent = 'Fotoğraf ekle';
+      kaldir.hidden = true;
+      oturumOnbelleginiTemizle();
+      toast('Profil fotoğrafın kaldırıldı.', 'basari');
+    } catch (hata) {
+      toast(hataMetni(hata), 'hata');
+    }
+  }));
+  return el('div', { class: 'kart', style: { marginBottom: '16px' } }, [
+    el('h2', { text: 'Profil fotoğrafı' }),
+    el('div', { class: 'satir', style: { gap: '16px', alignItems: 'center', flexWrap: 'wrap' } }, [resim, el('div', { class: 'satir', style: { gap: '8px', flexWrap: 'wrap' } }, [sec, kaldir]), girdi])
+  ]);
+}
+
+// -----------------------------------------------------------------------------
+// Bakım deneyimleri: POST/DELETE /api/users/me/deneyimler
+// -----------------------------------------------------------------------------
+function deneyimKarti() {
+  const kap = el('div');
+  const liste = el('div');
+  const formKap = el('div');
+  let turler = [];
+
+  async function yenile() {
+    try {
+      kullanici = await mevcutKullanici({ yenile: true });
+    } catch {
+      // eski liste gösterilmeye devam eder
+    }
+    listeyiCiz();
+  }
+
+  function listeyiCiz() {
+    const d = kullanici.deneyimler || [];
+    if (!d.length) {
+      icerikDegistir(liste, el('p', { class: 'metin-ikincil', text: 'Henüz deneyim eklemedin.' }));
+      return;
+    }
+    icerikDegistir(liste, el('ul', { class: 'liste-yalin' }, d.map((x) => {
+      const sil = el('button', { class: 'btn btn-tehlike', type: 'button' }, [ikon('cop'), 'Sil', el('span', { class: 'gizli-erisim', text: `: ${x.tur || 'deneyim'}` })]);
+      sil.addEventListener('click', async () => {
+        if (!(await onayIste('Bu deneyim kaydı silinecek.', { baslik: 'Deneyim silinsin mi?', onayMetni: 'Sil', tehlike: true }))) return;
+        await butonBekle(sil, async () => {
+          try {
+            await apiDelete(`/api/users/me/deneyimler/${x.id}`);
+            toast('Deneyim silindi.', 'basari');
+            await yenile();
+          } catch (hata) {
+            toast(hataMetni(hata), 'hata');
+          }
+        });
+      });
+      return el('li', { class: 'satir', style: { justifyContent: 'space-between', gap: '8px', padding: '6px 0', alignItems: 'center' } }, [
+        el('span', {}, [el('strong', { text: x.tur || 'Hayvan' }), ` · ${x.sure_metni || `${x.sure_ay} ay`}${x.hala_yaninda ? ' · hâlâ yanında' : ''}`, x.aciklama && el('span', { class: 'metin-ikincil', text: ` – ${x.aciklama}` })]),
+        sil
+      ]);
+    })));
+  }
+
+  function formuCiz() {
+    const tur = el('select', { id: 'd_tur', name: 'tur' }, [
+      el('option', { value: '', text: 'Tür seçin' }),
+      ...turler.map((t) => el('option', { value: t.id, text: t.ad })),
+      el('option', { value: 'diger', text: 'Diğer' })
+    ]);
+    const diger = el('input', { id: 'd_diger', name: 'diger_tur', type: 'text', maxlength: '30', placeholder: 'Örn. Hamster' });
+    const digerAlan = el('div', { class: 'form-alan', hidden: true }, [el('label', { for: 'd_diger', text: 'Hangi hayvan?' }), diger]);
+    tur.addEventListener('change', () => { digerAlan.hidden = tur.value !== 'diger'; });
+    const form = el('form', { novalidate: true, style: { marginTop: '12px' } }, [
+      el('div', { class: 'form-alan' }, [el('label', { for: 'd_tur', text: 'Tür' }), tur]),
+      digerAlan,
+      el('div', { class: 'form-satir' }, [
+        el('div', { class: 'form-alan' }, [el('label', { for: 'd_yil', text: 'Kaç yıl baktın?' }), el('input', { id: 'd_yil', name: 'yil', type: 'number', min: '0', max: '50', step: '1', value: '0' })]),
+        el('div', { class: 'form-alan' }, [el('label', { for: 'd_ay', text: 'Ek ay' }), el('input', { id: 'd_ay', name: 'ay', type: 'number', min: '0', max: '11', step: '1', value: '0' })])
+      ]),
+      el('div', { class: 'form-alan' }, [el('label', { class: 'secim-kutusu' }, [el('input', { type: 'checkbox', name: 'hala_yaninda' }), ' Hâlâ yanımda'])]),
+      el('div', { class: 'form-alan' }, [el('label', { for: 'd_aciklama', text: 'Not (isteğe bağlı)' }), el('input', { id: 'd_aciklama', name: 'aciklama', type: 'text', maxlength: '300' })]),
+      el('button', { class: 'btn btn-cerceve', type: 'submit', text: 'Deneyim ekle' })
+    ]);
+    form.addEventListener('submit', async (olay) => {
+      olay.preventDefault();
+      formHatalariniTemizle(form);
+      const v = form.elements;
+      const hatalar = {};
+      const sureAy = (Number(v.yil.value) || 0) * 12 + (Number(v.ay.value) || 0);
+      if (!v.tur.value) hatalar.tur = 'Bir tür seç.';
+      if (v.tur.value === 'diger' && v.diger_tur.value.trim().length < 2) hatalar.diger_tur = 'Hayvanın adını yaz.';
+      if (sureAy < 1) hatalar.yil = 'Süre en az 1 ay olmalı.';
+      if (Object.keys(hatalar).length) {
+        formHatalariniGoster(form, hatalar);
+        return;
+      }
+      const govde = {
+        sure_ay: sureAy,
+        hala_yaninda: v.hala_yaninda.checked,
+        ...(v.tur.value === 'diger' ? { diger_tur: v.diger_tur.value.trim() } : { hayvan_turu_id: Number(v.tur.value) }),
+        ...(v.aciklama.value.trim() ? { aciklama: v.aciklama.value.trim() } : {})
+      };
+      await butonBekle(form.querySelector('[type="submit"]'), async () => {
+        try {
+          await apiPost('/api/users/me/deneyimler', govde);
+          form.reset();
+          digerAlan.hidden = true;
+          toast('Deneyim eklendi.', 'basari');
+          await yenile();
+          const kutu = document.querySelector('#panel-profil input[name="onceden_hayvan_bakti"]');
+          if (kutu) kutu.checked = true;
+        } catch (hata) {
+          if (hata instanceof ApiHatasi && hata.durum === 400 && Object.keys(hata.alanlar).length) formHatalariniGoster(form, hata.alanlar, '');
+          else formHatalariniGoster(form, {}, hataMetni(hata));
+        }
+      });
+    });
+    icerikDegistir(formKap, [el('h3', { class: 'alt-baslik', text: 'Deneyim ekle' }), form]);
+  }
+
+  listeyiCiz();
+  hayvanTurleriniGetir().then((t) => { turler = t; formuCiz(); }).catch(() => formuCiz());
+  icerikDegistir(kap, el('div', { class: 'kart', style: { marginBottom: '16px' } }, [
+    el('h2', { text: 'Hayvan bakım deneyimi' }),
+    el('p', { class: 'metin-ikincil', text: 'Daha önce baktığın hayvanlar profilinde görünür; ilan sahipleri başvurunu değerlendirirken bakar.' }),
+    liste,
+    formKap
+  ]));
+  return kap;
+}
+
+// -----------------------------------------------------------------------------
+// Engellenen kullanıcılar: GET /api/users/me/engeller, DELETE /api/users/<id>/engelle
+// -----------------------------------------------------------------------------
+function engellenenKarti() {
+  const liste = el('div');
+  async function yukle() {
+    yukleniyorGoster(liste, 1, 'metin');
+    try {
+      const kisiler = liste_(await apiGet('/api/users/me/engeller'));
+      if (!kisiler.length) {
+        icerikDegistir(liste, el('p', { class: 'metin-ikincil', text: 'Kimseyi engellemedin.' }));
+        return;
+      }
+      icerikDegistir(liste, el('ul', { class: 'liste-yalin' }, kisiler.map((k) => {
+        const kaldir = el('button', { class: 'btn btn-cerceve', type: 'button', text: 'Engeli kaldır' });
+        kaldir.addEventListener('click', () => butonBekle(kaldir, async () => {
+          try {
+            await apiDelete(`/api/users/${k.id}/engelle`);
+            toast(`${k.ad} için engel kaldırıldı.`, 'basari');
+            yukle();
+          } catch (hata) {
+            toast(hataMetni(hata), 'hata');
+          }
+        }));
+        return el('li', { class: 'satir', style: { justifyContent: 'space-between', gap: '8px', padding: '6px 0', alignItems: 'center' } }, [
+          el('a', { href: `/profil.html?id=${encodeURIComponent(k.id)}`, text: k.ad }),
+          kaldir
+        ]);
+      })));
+    } catch (hata) {
+      hataGoster(liste, hataMetni(hata), yukle);
+    }
+  }
+  yukle();
+  return el('div', { class: 'kart', style: { marginBottom: '16px' } }, [
+    el('h2', { text: 'Engellediğin kullanıcılar' }),
+    el('p', { class: 'metin-ikincil', text: 'Engellediğin kullanıcılar sana mesaj atamaz ve ilanlarına başvuramaz; sen de onlara yazamazsın.' }),
+    liste
+  ]);
+}
+
+const liste_ = (v) => (Array.isArray(v) ? v : (v?.kayitlar || []));
