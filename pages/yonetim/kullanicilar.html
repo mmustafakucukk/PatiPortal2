@@ -22,7 +22,7 @@
     <div class="sayfa-baslik yonetim-baslik">
       <div>
         <h1>Kullanıcılar</h1>
-        <p>Rol ver, pasifleştir; görevli ve yönetici hesabı oluştur.</p>
+        <p>Rol ver, askıya al veya pasifleştir.</p>
       </div>
       <div class="satir" id="baslik-eylem"></div>
     </div>
@@ -35,17 +35,18 @@
         <label for="rol">Rol</label>
         <select id="rol" name="rol">
           <option value="">Tüm roller</option>
-          <option value="ziyaretci">Ziyaretçi</option>
-          <option value="gorevli">Görevli</option>
-          <option value="admin">Sistem yöneticisi</option>
+          <option value="kullanici">Kullanıcı</option>
+          <option value="moderator">Moderatör</option>
+          <option value="admin">Yönetici</option>
         </select>
       </div>
       <div class="form-alan">
         <label for="aktif">Durum</label>
         <select id="aktif" name="aktif">
           <option value="">Tümü</option>
-          <option value="true">Aktif</option>
-          <option value="false">Pasif</option>
+          <option value="aktif">Aktif</option>
+          <option value="askida">Askıda</option>
+          <option value="pasif">Pasif</option>
         </select>
       </div>
     </form>

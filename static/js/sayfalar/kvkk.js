@@ -3,5 +3,5 @@
 // =============================================================================
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
 
-ustMenuyuYerlestir({ acilBant: false });
+ustMenuyuYerlestir();
 altBilgiyiYerlestir();

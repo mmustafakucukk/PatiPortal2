@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Yuva arayan dostlar – PatiPortal</title>
-  <meta name="description" content="Barınak ve kliniklerde yuva arayan kedi, köpek ve diğer hayvanları türe, yaşa, cinsiyete ve aşı durumuna göre filtrele.">
+  <meta name="description" content="Yeni yuva arayan kedi, köpek ve diğer hayvanları şehre, türe, yaşa, cinsiyete ve aşı durumuna göre filtrele.">
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/static/img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
@@ -66,9 +66,25 @@
           <label class="secim-kutusu"><input type="checkbox" name="asi" value="1"> Aşıları tam</label>
           <label class="secim-kutusu"><input type="checkbox" name="kisir" value="1"> Kısırlaştırılmış</label>
         </fieldset>
+        <fieldset class="filtre-grubu">
+          <legend>Diğer</legend>
+          <label class="secim-kutusu"><input type="checkbox" name="acil" value="1"> Acil yuva aranıyor</label>
+          <label class="secim-kutusu"><input type="checkbox" name="cocuk" value="1"> Çocuklarla uyumlu</label>
+          <label class="secim-kutusu"><input type="checkbox" name="diger_hayvan" value="1"> Diğer hayvanlarla uyumlu</label>
+        </fieldset>
         <div class="filtre-grubu">
-          <label for="kurum">Kurum</label>
-          <select id="kurum" name="kurum"><option value="">Tüm kurumlar</option></select>
+          <label for="sehir">Şehir</label>
+          <select id="sehir" name="sehir"><option value="">Tüm şehirler</option></select>
+        </div>
+        <div class="filtre-grubu">
+          <label for="siralama">Sıralama</label>
+          <select id="siralama" name="siralama">
+            <option value="yeni">En yeni ilanlar</option>
+            <option value="eski">En eski ilanlar</option>
+            <option value="genc">Önce en genç</option>
+            <option value="yasli">Önce en yaşlı</option>
+            <option value="ad">İsme göre (A–Z)</option>
+          </select>
         </div>
       </form>
     </aside>

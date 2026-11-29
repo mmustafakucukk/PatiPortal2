@@ -1,55 +1,56 @@
 // =============================================================================
 // kartlar.js – Birden fazla sayfada kullanılan kart ve liste parçaları
-// (hayvan kartı, ihtiyaç kartı, kurum kartı, sayfalama, sayfa başlığı)
+// (ilan kartı, aşı karnesi, sayfalama, ekmek kırıntısı, uyarı kutusu)
 // =============================================================================
 import { el, ikon } from './dom.js';
-import { etiket, etiketRozeti, yasMetni, ihtiyacOranlari, sayiFormatla, tarihFormatla, asiDurumu } from './ui.js';
+import { etiket, etiketRozeti, tarihFormatla, asiDurumu } from './ui.js';
 
 export const FOTOGRAF_YOK = '/static/img/fotograf-yok.svg';
 /** Küçük görseller (≤ 72px) için yazısız yer tutucu. */
 export const FOTOGRAF_YOK_KUCUK = '/static/img/fotograf-yok-kucuk.svg';
-export const KURUM_YOK = '/static/img/kurum-yok.svg';
 
 /** Tür adı: liste/detayda { id, ad }, başka kayıtların içinde düz metin gelir. */
 export const turAdi = (h) => (h?.tur && typeof h.tur === 'object' ? h.tur.ad : h?.tur) || '';
 /** Kapak fotoğrafı adresi ('kucuk' | 'buyuk'); yoksa null. */
 export const kapakUrl = (h, boyut = 'kucuk') => h?.kapak_fotografi?.[`url_${boyut}`] || null;
-/** Hayvanın kurum adı. */
-export const kurumAdi = (h) => h?.kurum?.ad || '';
+/** İlanın konumu: "Konya, Selçuklu" */
+export const konumMetni = (h) => [h?.sehir, h?.ilce].filter(Boolean).join(', ');
 
 /** Hayvanın kısa bilgi satırı: "Kedi · Dişi · 2 yaş · Kısırlaştırılmış" */
 export function hayvanBilgiMetni(h, { kisir = true } = {}) {
   return [
     turAdi(h),
     h.cinsiyet && h.cinsiyet !== 'bilinmiyor' ? etiket('cinsiyet', h.cinsiyet) : null,
-    h.dogum_tarihi ? yasMetni(h.dogum_tarihi) : null,
+    h.yas_metni && h.yas_metni !== 'Bilinmiyor' ? h.yas_metni : null,
     kisir && h.kisirlastirildi ? 'Kısırlaştırılmış' : null
   ].filter(Boolean).join(' · ');
 }
 
-/** Aşı durumu rozeti (API asilari_tam göndermezse rozet gösterilmez). */
+/** Aşı durumu rozeti: karnedeki kayıtlara göre (asilari_tam) ya da sahibin beyanına göre. */
 export function asiRozeti(h, ekSinif = '') {
-  if (h.asilari_tam === undefined || h.asilari_tam === null) return null;
-  return h.asilari_tam
-    ? el('span', { class: ['rozet', 'rozet-basari', ekSinif], text: 'Aşıları tam' })
-    : el('span', { class: ['rozet', 'rozet-uyari', ekSinif], text: 'Aşı bekliyor' });
+  if (h.asilari_tam === true) return el('span', { class: ['rozet', 'rozet-basari', ekSinif], text: 'Aşıları tam' });
+  if (h.asilari_tam === false) return el('span', { class: ['rozet', 'rozet-uyari', ekSinif], text: 'Aşı bekliyor' });
+  if (h.asi_beyani === 'tam') return el('span', { class: ['rozet', 'rozet-bilgi', ekSinif], text: 'Aşıları tam (beyan)' });
+  return null;
 }
 
 /**
- * Hayvan kartı (bağlantı).
- *   hayvanKarti(h, { kurumGoster: false })
+ * İlan kartı (bağlantı).
+ *   hayvanKarti(h, { konumGoster: false, href: '/ilan-duzenle.html?id=3' })
+ * Yayında olmayan ilanlarda durum rozeti gösterilir; acil ilanlarda "Acil" rozeti.
  */
-export function hayvanKarti(h, { kurumGoster = true, kisir = true } = {}) {
-  const surecte = h.durum && h.durum !== 'barinakta';
+export function hayvanKarti(h, { konumGoster = true, kisir = true, href = null } = {}) {
+  const yayinda = !h.durum || h.durum === 'yayinda';
   const foto = kapakUrl(h);
-  return el('a', { class: ['hayvan-karti', surecte && 'hayvan-karti-soluk'], href: `/hayvan.html?id=${encodeURIComponent(h.id)}` }, [
+  return el('a', { class: ['hayvan-karti', !yayinda && 'hayvan-karti-soluk'], href: href || `/hayvan.html?id=${encodeURIComponent(h.id)}` }, [
     el('div', { class: 'hayvan-karti-foto' }, [
       el('img', {
         src: foto || FOTOGRAF_YOK,
         alt: foto ? `${h.ad} fotoğrafı` : '',
         loading: 'lazy', decoding: 'async', width: '600', height: '400'
       }),
-      surecte && etiketRozeti('durum', h.durum)
+      !yayinda && etiketRozeti('durum', h.durum),
+      yayinda && h.acil && el('span', { class: 'rozet rozet-acil', text: 'Acil yuva aranıyor' })
     ]),
     el('div', { class: 'hayvan-karti-govde' }, [
       el('div', { class: 'hayvan-karti-ust' }, [
@@ -57,51 +58,14 @@ export function hayvanKarti(h, { kurumGoster = true, kisir = true } = {}) {
         asiRozeti(h)
       ]),
       el('span', { class: 'hayvan-karti-bilgi', text: hayvanBilgiMetni(h, { kisir }) || '—' }),
-      kurumGoster && kurumAdi(h) && el('span', { class: 'hayvan-karti-kurum' }, [ikon('bina'), kurumAdi(h)])
+      konumGoster && konumMetni(h) && el('span', { class: 'hayvan-karti-kurum' }, [ikon('konum'), konumMetni(h)])
     ])
   ]);
 }
 
 /**
- * İhtiyaç kartı. Söz verilen miktarı gösteren ilerleme çubuğu.
- *   ihtiyacKarti(n, { kurumGoster: true })
- *   ihtiyacKarti(n, { destekTikla: (n) => modalAc(...) })  → bağlantı yerine buton
- */
-export function ihtiyacKarti(n, { kurumGoster = true, destekButonu = true, destekTikla = null } = {}) {
-  const o = ihtiyacOranlari(n);
-  const karsilandi = n.durum === 'karsilandi';
-  const birim = n.birim || '';
-  const metinler = [`${sayiFormatla(o.soz)} / ${sayiFormatla(o.miktar)} ${birim} için söz verildi`];
-  if (o.kalan > 0 && !karsilandi) metinler.push(`${sayiFormatla(o.kalan)} ${birim} eksik`);
-
-  return el('article', { class: ['ihtiyac-karti', karsilandi && 'ihtiyac-karti-karsilandi'] }, [
-    el('div', { class: 'ihtiyac-karti-ust' }, [
-      el('span', { class: 'ihtiyac-karti-tur', text: etiket('ihtiyac_tur', n.tur) }),
-      karsilandi ? etiketRozeti('ihtiyac_durum', 'karsilandi') : etiketRozeti('aciliyet', n.aciliyet)
-    ]),
-    el('h3', { class: 'ihtiyac-karti-baslik', text: n.baslik }),
-    kurumGoster && n.kurum?.ad && el('a', { class: 'ihtiyac-karti-kurum', href: `/kurum.html?id=${encodeURIComponent(n.kurum.id)}` }, [ikon('bina'), n.kurum.ad]),
-    el('div', {
-      class: ['ilerleme', (karsilandi || o.kalan === 0) && o.miktar > 0 && 'ilerleme-tamam'],
-      role: 'progressbar',
-      'aria-label': `${n.baslik} için söz verilen miktar`,
-      'aria-valuemin': '0', 'aria-valuemax': String(o.miktar), 'aria-valuenow': String(Math.min(o.soz, o.miktar)),
-      'aria-valuetext': metinler.join(', ')
-    }, [
-      el('span', { class: 'ilerleme-teslim', style: { width: `${o.sozOrani}%` } })
-    ]),
-    el('p', { class: 'ilerleme-metin', text: metinler.join(' · ') }),
-    destekButonu && !karsilandi && (o.kalan > 0
-      ? (destekTikla
-        ? el('button', { class: 'btn btn-ana', type: 'button', onClick: () => destekTikla(n) }, ['Destek olacağım', el('span', { class: 'gizli-erisim', text: `: ${n.baslik}` })])
-        : el('a', { class: 'btn btn-ana', href: `/ihtiyaclar.html?destek=${encodeURIComponent(n.id)}` }, ['Destek olacağım', el('span', { class: 'gizli-erisim', text: `: ${n.baslik}` })]))
-      : el('p', { class: 'ilerleme-metin', text: 'Gereken miktarın tamamı için söz verildi, teşekkürler!' }))
-  ]);
-}
-
-/**
  * Küçük hayvan özeti (başvuru formu, hesabım kartları):
- *   [foto] Pamuk · Kedi · Dişi · 2 yaş · Merkez Barınak
+ *   [foto] Pamuk · Kedi · Dişi · 2 yaşında · Konya, Selçuklu
  */
 export function hayvanOzetSatiri(h, { link = true, ek = null } = {}) {
   const ad = link
@@ -111,7 +75,7 @@ export function hayvanOzetSatiri(h, { link = true, ek = null } = {}) {
     el('img', { src: kapakUrl(h) || FOTOGRAF_YOK_KUCUK, alt: '', width: '72', height: '72' }),
     el('div', { class: 'ozet-hayvan-metin' }, [
       el('span', { class: 'ozet-hayvan-ad' }, [ad]),
-      el('span', { class: 'ozet-hayvan-alt', text: [hayvanBilgiMetni(h, { kisir: false }) || turAdi(h), kurumAdi(h)].filter(Boolean).join(' · ') }),
+      el('span', { class: 'ozet-hayvan-alt', text: [hayvanBilgiMetni(h, { kisir: false }) || turAdi(h), konumMetni(h)].filter(Boolean).join(' · ') }),
       ek
     ])
   ]);
@@ -131,17 +95,17 @@ export function asiKarnesiTablosu(hayvanAdi, karne) {
     ...asilar.map((a) => el('tr', {}, [
       el('td', { class: 'tablo-baslik-hucre', 'data-etiket': 'Aşı', text: a.asi_turu?.ad || '' }),
       el('td', { 'data-etiket': 'Yapıldığı tarih', text: tarihFormatla(a.uygulama_tarihi) }),
-      el('td', { 'data-etiket': 'Uygulayan kurum', text: a.uygulayan_kurum?.ad || '—' }),
+      el('td', { 'data-etiket': 'Uygulanan yer', text: a.uygulayan_yer || '—' }),
       el('td', { 'data-etiket': 'Sonraki doz', text: a.sonraki_tarih ? tarihFormatla(a.sonraki_tarih) : '—' }),
       el('td', { 'data-etiket': 'Durum' }, [etiketRozeti('asi_durum', a.durum || asiDurumu(a.sonraki_tarih))]),
       el('td', { 'data-etiket': 'Belge' }, [a.belge_url
         ? el('a', { href: a.belge_url, target: '_blank', rel: 'noopener noreferrer' }, ['Belgeyi gör', el('span', { class: 'gizli-erisim', text: ` (${a.asi_turu?.ad || 'aşı'}, yeni sekmede açılır)` })])
-        : '—'])
+        : el('span', { class: 'metin-ikincil', text: 'Sahibin beyanı' })])
     ])),
     ...eksikler.map((e) => el('tr', { class: 'soluk' }, [
       el('td', { class: 'tablo-baslik-hucre', 'data-etiket': 'Aşı', text: e.ad }),
       el('td', { 'data-etiket': 'Yapıldığı tarih', text: '—' }),
-      el('td', { 'data-etiket': 'Uygulayan kurum', text: '—' }),
+      el('td', { 'data-etiket': 'Uygulanan yer', text: '—' }),
       el('td', { 'data-etiket': 'Sonraki doz', text: '—' }),
       el('td', { 'data-etiket': 'Durum' }, [etiketRozeti('asi_durum', 'yapilmadi')]),
       el('td', { 'data-etiket': 'Belge', text: '—' })
@@ -154,7 +118,7 @@ export function asiKarnesiTablosu(hayvanAdi, karne) {
       el('thead', {}, [el('tr', {}, [
         el('th', { scope: 'col', text: 'Aşı' }),
         el('th', { scope: 'col', text: 'Yapıldığı tarih' }),
-        el('th', { scope: 'col', text: 'Uygulayan kurum' }),
+        el('th', { scope: 'col', text: 'Uygulanan yer' }),
         el('th', { scope: 'col', text: 'Sonraki doz' }),
         el('th', { scope: 'col', text: 'Durum' }),
         el('th', { scope: 'col' }, [el('span', { class: 'gizli-erisim', text: 'Belge' })])
@@ -181,23 +145,6 @@ export function sayfaMesaji({ baslik, aciklama, ikonAdi = 'pati', eylemler = [],
     el('h1', { style: { fontSize: '22px', margin: 0 }, text: baslik }),
     aciklama && el('p', { text: aciklama }),
     eylemler.length > 0 && el('div', { class: 'satir', style: { justifyContent: 'center', marginTop: '8px' } }, eylemler)
-  ]);
-}
-
-/** Kurum kartı (bağlantı). */
-export function kurumKarti(k) {
-  return el('a', { class: 'kurum-karti', href: `/kurum.html?id=${encodeURIComponent(k.id)}` }, [
-    el('div', { class: 'kurum-karti-ust' }, [
-      el('img', { class: 'kurum-karti-logo', src: KURUM_YOK, alt: '', width: '56', height: '56' }),
-      el('div', {}, [
-        el('h3', { class: 'kurum-karti-ad', text: k.ad }),
-        etiketRozeti('kurum_tur', k.tur)
-      ])
-    ]),
-    el('ul', { class: 'kurum-karti-bilgi' }, [
-      k.adres && el('li', {}, [ikon('konum'), k.adres]),
-      k.telefon && el('li', {}, [ikon('telefon'), k.telefon])
-    ])
   ]);
 }
 
@@ -246,20 +193,4 @@ export function uyariKutusu(tur, ikonAdi, baslik, metin) {
     ikon(ikonAdi),
     el('div', { class: 'uyari-kutusu-metin' }, [baslik && el('strong', { text: baslik }), metin && el('p', { text: metin })])
   ]);
-}
-
-/**
- * API randevusunu düzleştirir: teslim saatinin tarih/saat alanları üst düzeye taşınır.
- *   { ...randevu, saat_id, tarih, baslangic_saati, bitis_saati, kurum_id }
- */
-export function randevuOzeti(r) {
-  if (!r) return null;
-  return {
-    ...r,
-    saat_id: r.teslim_saati_id,
-    tarih: r.teslim_saati?.tarih,
-    baslangic_saati: r.teslim_saati?.baslangic_saati,
-    bitis_saati: r.teslim_saati?.bitis_saati,
-    kurum_id: r.teslim_saati?.kurum_id ?? r.hayvan?.kurum?.id
-  };
 }

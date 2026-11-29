@@ -1,11 +1,10 @@
 // =============================================================================
-// layout.js – Üst menü, acil bandı, alt bilgi, panel alt menüsü, yönetim menüsü
+// layout.js – Üst menü, alt bilgi, yönetim menüsü
 // =============================================================================
 import { el, ikon, icerikDegistir } from './dom.js';
+import { mevcutKullanici, moderatorMu, cikisYap, girisAdresi } from './auth.js';
 import { apiGet } from './api.js';
-import { mevcutKullanici, gorevliMi, sistemYoneticisiMi, cikisYap, girisAdresi } from './auth.js';
-import { kurumSeciciyiYerlestir } from './kurum.js';
-import { cekmeceAc, toast } from './ui.js';
+import { toast } from './ui.js';
 
 // -----------------------------------------------------------------------------
 // "İçeriğe geç" bağlantısı (klavye kullanıcıları menüyü atlayabilsin)
@@ -18,73 +17,22 @@ function atlamaBaglantisiEkle() {
 }
 
 // -----------------------------------------------------------------------------
-// Panel üst alanları (her ikisinde de kurum seçici bulunur)
-// -----------------------------------------------------------------------------
-
-/**
- * Panel ana ekranının koyu üst alanı: "Görevli paneli", selamlama, kurum seçici.
- *   panelSelamAlaniniYerlestir(kullanici)   → #ust-menu kabına
- */
-export async function panelSelamAlaniniYerlestir(kullanici, kap = null) {
-  if (!kap) atlamaBaglantisiEkle();
-  const hedef = kap || document.getElementById('ust-menu');
-  if (!hedef) return;
-  const secici = el('div');
-  icerikDegistir(hedef, el('header', { class: 'panel-ust' }, [
-    el('div', { class: 'panel-ust-ic' }, [
-      el('div', { style: { minWidth: 0 } }, [
-        el('p', { class: 'panel-ust-etiket', text: 'Görevli paneli' }),
-        el('h1', { text: `Merhaba, ${String(kullanici?.ad_soyad || '').split(' ')[0]}` }),
-        secici
-      ]),
-      el('a', { class: 'btn btn-ikon', href: '/index.html', 'aria-label': 'Siteye dön', title: 'Siteye dön' }, [ikon('cikis', 'ikon-buyuk')])
-    ])
-  ]));
-  await kurumSeciciyiYerlestir(secici);
-}
-
-/**
- * Alt sayfaların beyaz üst çubuğu: geri düğmesi, başlık, sağda ek metin/düğme ve
- * altında kurum seçici.
- *   panelUstCubugunuYerlestir({ baslik: 'Yeni hayvan', geri: '/panel/index.html', ek: '~30 sn' })
- */
-export async function panelUstCubugunuYerlestir({ baslik, geri = '/panel/index.html', ek = null, kap = null } = {}) {
-  if (!kap) atlamaBaglantisiEkle();
-  const hedef = kap || document.getElementById('ust-menu');
-  if (!hedef) return;
-  const secici = el('div');
-  const ekOge = typeof ek === 'string' ? el('span', { class: 'ust-cubuk-ek', text: ek }) : ek;
-  icerikDegistir(hedef, el('header', { class: 'ust-cubuk' }, [
-    el('div', { class: 'ust-cubuk-ic' }, [
-      geri && el('a', { class: 'btn btn-ikon btn-sade', href: geri, 'aria-label': 'Geri' }, [ikon('geri', 'ikon-buyuk')]),
-      el('h1', { text: baslik }),
-      ekOge
-    ]),
-    el('div', { class: 'ust-cubuk-kurum' }, [secici])
-  ]));
-  await kurumSeciciyiYerlestir(secici);
-}
-
-// -----------------------------------------------------------------------------
 // Üst menü
 // -----------------------------------------------------------------------------
 const GENEL_LINKLER = [
   { anahtar: 'hayvanlar', metin: 'Hayvanlar', href: '/hayvanlar.html' },
-  { anahtar: 'kurumlar', metin: 'Kurumlar', href: '/kurumlar.html' },
-  { anahtar: 'ihtiyaclar', metin: 'Acil İhtiyaçlar', href: '/ihtiyaclar.html' },
-  { anahtar: 'nasil', metin: 'Nasıl Sahiplenirim?', href: '/index.html#nasil' }
+  { anahtar: 'ilan-ver', metin: 'İlan ver', href: '/ilan-ver.html' },
+  { anahtar: 'nasil', metin: 'Nasıl çalışır?', href: '/index.html#nasil' }
 ];
 
 /** Adres çubuğundaki yola göre üst menüde vurgulanacak bölüm. */
 function aktifBolum(yol = window.location.pathname) {
-  if (/^\/panel\//.test(yol)) return 'panel';
   if (/^\/yonetim\//.test(yol)) return 'yonetim';
   const dosya = yol.split('/').pop();
   const harita = {
     'hayvanlar.html': 'hayvanlar', 'hayvan.html': 'hayvanlar', 'basvuru.html': 'hayvanlar',
-    'kurumlar.html': 'kurumlar', 'kurum.html': 'kurumlar',
-    'ihtiyaclar.html': 'ihtiyaclar',
-    'hesabim.html': 'hesabim', 'randevu-al.html': 'hesabim'
+    'ilan-ver.html': 'ilan-ver', 'ilan-duzenle.html': 'ilanlarim', 'ilanlarim.html': 'ilanlarim',
+    'hesabim.html': 'hesabim'
   };
   return harita[dosya] || null;
 }
@@ -103,11 +51,10 @@ function linkOlustur(link, aktif, sinif) {
 }
 
 /**
- * #ust-menu kabına üst menüyü ve (açık ihtiyaç varsa) acil bandını yerleştirir.
- *   ustMenuyuYerlestir()                    → herkese açık sayfalar
- *   ustMenuyuYerlestir({ acilBant: false }) → bandsız
+ * #ust-menu kabına üst menüyü yerleştirir.
+ *   ustMenuyuYerlestir()
  */
-export async function ustMenuyuYerlestir({ acilBant = true, kap = null } = {}) {
+export async function ustMenuyuYerlestir({ kap = null } = {}) {
   if (!kap) atlamaBaglantisiEkle();
   let hedef = kap || document.getElementById('ust-menu');
   if (!hedef) {
@@ -149,14 +96,13 @@ export async function ustMenuyuYerlestir({ acilBant = true, kap = null } = {}) {
     ]),
     mobilMenu
   ]);
-  const bantKabi = el('div', { class: 'acil-bant-kap' });
-  icerikDegistir(hedef, [header, bantKabi]);
+  icerikDegistir(hedef, header);
 
   // Kullanıcı durumu belli olana kadar ziyaretçi menüsü gösterilir
   const ciz = (kullanici) => {
     const linkler = [...GENEL_LINKLER];
-    if (gorevliMi(kullanici) || sistemYoneticisiMi(kullanici)) linkler.push({ anahtar: 'panel', metin: 'Panel', href: '/panel/index.html' });
-    if (sistemYoneticisiMi(kullanici)) linkler.push({ anahtar: 'yonetim', metin: 'Yönetim', href: '/yonetim/index.html' });
+    if (kullanici) linkler.splice(2, 0, { anahtar: 'ilanlarim', metin: 'İlanlarım', href: '/ilanlarim.html' });
+    if (moderatorMu(kullanici)) linkler.push({ anahtar: 'yonetim', metin: 'Yönetim', href: '/yonetim/index.html' });
 
     icerikDegistir(masaustuListe, linkler.map((l) => el('li', {}, [linkOlustur(l, aktif, 'ust-menu-link')])));
 
@@ -164,6 +110,8 @@ export async function ustMenuyuYerlestir({ acilBant = true, kap = null } = {}) {
     if (kullanici) {
       mobilOgeler.push(
         el('li', { class: 'ust-menu-mobil-ayrac', 'aria-hidden': 'true' }),
+        el('li', {}, [el('a', { href: '/mesajlar.html' }, [ikon('mesaj'), 'Mesajlar'])]),
+        el('li', {}, [el('a', { href: '/bildirimler.html' }, [ikon('zil'), 'Bildirimler'])]),
         el('li', {}, [el('a', { href: '/hesabim.html', 'aria-current': aktif === 'hesabim' ? 'page' : null }, [ikon('kullanici'), `Hesabım (${kullanici.ad_soyad})`])]),
         el('li', {}, [el('button', { type: 'button', class: 'ust-menu-mobil-buton', onClick: cikisIslemi }, [ikon('cikis'), 'Çıkış yap'])])
       );
@@ -177,6 +125,8 @@ export async function ustMenuyuYerlestir({ acilBant = true, kap = null } = {}) {
 
     if (kullanici) {
       icerikDegistir(eylemler, el('div', { class: 'ust-menu-hesap' }, [
+        simgeBaglantisi('/mesajlar.html', 'mesaj', 'Mesajlar', 'mesaj-rozeti'),
+        simgeBaglantisi('/bildirimler.html', 'zil', 'Bildirimler', 'bildirim-rozeti'),
         el('a', {
           class: 'btn btn-cerceve-ana', href: '/hesabim.html',
           'aria-current': aktif === 'hesabim' ? 'page' : null,
@@ -191,11 +141,52 @@ export async function ustMenuyuYerlestir({ acilBant = true, kap = null } = {}) {
 
   ciz(null);
   try {
-    ciz(await mevcutKullanici());
+    const kullanici = await mevcutKullanici();
+    ciz(kullanici);
+    if (kullanici) okunmamisSayaclariniBaslat();
   } catch {
     // Bağlantı hatasında ziyaretçi menüsü kalır
   }
-  if (acilBant) acilBandiniYerlestir(bantKabi);
+}
+
+// -----------------------------------------------------------------------------
+// Okunmamış mesaj ve bildirim sayaçları (üst menüdeki rozetler)
+// -----------------------------------------------------------------------------
+function simgeBaglantisi(href, ikonAdi, ad, rozetSinifi) {
+  return el('a', { class: 'btn btn-ikon btn-sade', href, 'aria-label': ad, title: ad, style: { position: 'relative' } }, [
+    ikon(ikonAdi),
+    el('span', { class: ['menu-rozeti', rozetSinifi], hidden: true, style: { position: 'absolute', top: '2px', right: '0', marginLeft: '0' } })
+  ]);
+}
+
+function rozetYaz(sinif, sayi) {
+  document.querySelectorAll(`.${sinif}`).forEach((r) => {
+    r.hidden = !(sayi > 0);
+    r.textContent = sayi > 99 ? '99+' : String(sayi);
+    r.setAttribute('aria-label', `${sayi} okunmamış`);
+  });
+}
+
+/** Okunmamış mesaj ve bildirim sayılarını sunucudan okuyup rozetlere yazar. */
+export async function okunmamisSayilariniYenile() {
+  try {
+    const [bildirimler, konusmalar] = await Promise.all([
+      apiGet('/api/notifications', { limit: 1 }),
+      apiGet('/api/conversations')
+    ]);
+    rozetYaz('bildirim-rozeti', bildirimler?.okunmamis_sayisi || 0);
+    const liste = Array.isArray(konusmalar) ? konusmalar : (konusmalar?.kayitlar || []);
+    rozetYaz('mesaj-rozeti', liste.reduce((t, k) => t + (k.okunmamis || 0), 0));
+  } catch {
+    // Rozetler isteğe bağlıdır; hata sayfayı bozmasın
+  }
+}
+
+let sayacZamanlayici = null;
+function okunmamisSayaclariniBaslat() {
+  okunmamisSayilariniYenile();
+  clearInterval(sayacZamanlayici);
+  sayacZamanlayici = setInterval(() => { if (document.visibilityState === 'visible') okunmamisSayilariniYenile(); }, 60000);
 }
 
 async function cikisIslemi() {
@@ -204,33 +195,6 @@ async function cikisIslemi() {
   } catch {
     toast('Çıkış yapılamadı, tekrar deneyin.', 'hata');
   }
-}
-
-/** Açık ihtiyaç varsa en acil ikisini kırmızı bantta gösterir. */
-async function acilBandiniYerlestir(kap) {
-  let ihtiyaclar;
-  try {
-    ihtiyaclar = await apiGet('/api/needs', { durum: 'acik' });
-  } catch {
-    return; // Bant isteğe bağlıdır; hata sayfayı bozmasın
-  }
-  const eksikler = (ihtiyaclar || [])
-    .map((n) => ({ ...n, kalan: Math.max(0, Number(n.kalan ?? n.miktar)) }))
-    .filter((n) => n.kalan > 0);
-  if (!eksikler.length) return;
-
-  const ilkIki = eksikler.slice(0, 2);
-  const parcalar = ilkIki.map((n) => `${n.baslik} (${n.kalan} ${n.birim})`);
-  let mesaj = parcalar.join(' ve ');
-  mesaj += eksikler.length > 2 ? ` ile ${eksikler.length - 2} ihtiyaç daha bekliyor.` : ' ihtiyacı bekliyor.';
-
-  icerikDegistir(kap, el('div', { class: 'acil-bant', role: 'region', 'aria-label': 'Acil ihtiyaç duyurusu' }, [
-    el('div', { class: 'konteyner acil-bant-ic' }, [
-      el('span', { class: 'acil-bant-etiket', text: ilkIki.some((n) => n.aciliyet === 'yuksek') ? 'ACİL' : 'İHTİYAÇ' }),
-      el('span', { text: mesaj }),
-      el('a', { href: '/ihtiyaclar.html', text: 'Destek ol' })
-    ])
-  ]));
 }
 
 // -----------------------------------------------------------------------------
@@ -246,13 +210,12 @@ export function altBilgiyiYerlestir(kap = null) {
     el('div', { class: 'konteyner alt-bilgi-ic' }, [
       el('div', {}, [
         el('p', { class: 'alt-bilgi-ad', text: 'PatiPortal' }),
-        el('p', { text: 'Selçuk Üniversitesi · Topluma Hizmet Uygulamaları projesi' })
+        el('p', { text: 'Hayvanların yeni yuvalarını bulması için kullanıcıdan kullanıcıya sahiplendirme.' })
       ]),
       el('nav', { 'aria-label': 'Alt bilgi' }, [
         el('ul', {}, [
           el('li', {}, [el('a', { href: '/kvkk.html', text: 'KVKK Aydınlatma Metni' })]),
-          el('li', {}, [el('a', { href: '/kvkk.html#iletisim', text: 'İletişim' })]),
-          el('li', {}, [el('a', { href: girisAdresi('/panel/index.html'), text: 'Görevli Girişi' })])
+          el('li', {}, [el('a', { href: '/kvkk.html#iletisim', text: 'İletişim' })])
         ])
       ])
     ])
@@ -260,70 +223,10 @@ export function altBilgiyiYerlestir(kap = null) {
 }
 
 // -----------------------------------------------------------------------------
-// Panel alt menüsü
-// -----------------------------------------------------------------------------
-const PANEL_ANA = [
-  { anahtar: 'ana', metin: 'Ana sayfa', ikon: 'ev', href: '/panel/index.html' },
-  { anahtar: 'hayvanlar', metin: 'Hayvanlar', ikon: 'pati', href: '/panel/hayvanlar.html' },
-  { anahtar: 'basvurular', metin: 'Başvurular', ikon: 'belge', href: '/panel/basvurular.html' },
-  { anahtar: 'randevular', metin: 'Randevular', ikon: 'takvim', href: '/panel/randevular.html' }
-];
-const PANEL_DAHA = [
-  { anahtar: 'asi', metin: 'Aşı gir', ikon: 'asi', href: '/panel/asi.html' },
-  { anahtar: 'ihtiyaclar', metin: 'İhtiyaçlar', ikon: 'ihtiyac', href: '/panel/ihtiyaclar.html' },
-  { anahtar: 'teslim-saatleri', metin: 'Teslim saatleri', ikon: 'saat', href: '/panel/teslim-saatleri.html' }
-];
-
-/** "Daha fazla" çekmecesindeki bağlantılar. */
-export async function panelDahaBaglantilari() {
-  return PANEL_DAHA;
-}
-
-/**
- * Panelin altındaki sabit 5 sekmeli menüyü yerleştirir.
- *   panelMenusunuYerlestir('basvurular')
- * aktif: ana | hayvanlar | basvurular | randevular | asi | ihtiyaclar | teslim-saatleri
- * kap verilmezse menü sayfanın sonuna eklenir ve body'ye panel-sayfa sınıfı verilir.
- */
-export function panelMenusunuYerlestir(aktif = 'ana', kap = null) {
-  const dahaAktif = PANEL_DAHA.some((l) => l.anahtar === aktif);
-  const dahaButonu = el('button', {
-    type: 'button', 'aria-haspopup': 'dialog', 'aria-current': dahaAktif ? 'page' : null
-  }, [ikon('daha'), 'Daha fazla']);
-
-  dahaButonu.addEventListener('click', async () => {
-    const baglantilar = await panelDahaBaglantilari();
-    cekmeceAc(el('ul', { class: 'cekmece-menu' }, baglantilar.map((l) => el('li', {}, [
-      el('a', { href: l.href, 'aria-current': l.anahtar === aktif ? 'page' : null }, [ikon(l.ikon), l.metin])
-    ]))), { baslik: 'Daha fazla' });
-  });
-
-  const nav = el('nav', { class: 'panel-alt-menu', 'aria-label': 'Panel menüsü' }, [
-    el('ul', {}, [
-      ...PANEL_ANA.map((l) => el('li', {}, [
-        el('a', { href: l.href, 'aria-current': l.anahtar === aktif ? 'page' : null }, [ikon(l.ikon), l.metin])
-      ])),
-      el('li', {}, [dahaButonu])
-    ])
-  ]);
-
-  if (kap) {
-    icerikDegistir(kap, nav);
-  } else {
-    document.querySelector('nav.panel-alt-menu[data-layout]')?.remove();
-    nav.setAttribute('data-layout', '');
-    document.body.appendChild(nav);
-    document.body.classList.add('panel-sayfa');
-  }
-  return nav;
-}
-
-// -----------------------------------------------------------------------------
 // Yönetim menüsü
 // -----------------------------------------------------------------------------
 const YONETIM_LINKLERI = [
   { anahtar: 'ozet', metin: 'Özet', ikon: 'grafik', href: '/yonetim/index.html' },
-  { anahtar: 'kurumlar', metin: 'Kurumlar', ikon: 'bina', href: '/yonetim/kurumlar.html' },
   { anahtar: 'kullanicilar', metin: 'Kullanıcılar', ikon: 'kullanicilar', href: '/yonetim/kullanicilar.html' },
   { anahtar: 'hayvan-turleri', metin: 'Hayvan türleri', ikon: 'pati', href: '/yonetim/hayvan-turleri.html' },
   { anahtar: 'asi-turleri', metin: 'Aşı türleri', ikon: 'asi', href: '/yonetim/asi-turleri.html' },
@@ -332,7 +235,7 @@ const YONETIM_LINKLERI = [
 
 /**
  * Yönetim menüsü: masaüstünde sol menü, mobilde üstte yatay kaydırmalı sekmeler.
- *   yonetimMenusunuYerlestir('kurumlar')   → #yonetim-menu kabına
+ *   yonetimMenusunuYerlestir('kullanicilar')   → #yonetim-menu kabına
  */
 export function yonetimMenusunuYerlestir(aktif = 'ozet', kap = null) {
   const hedef = kap || document.getElementById('yonetim-menu');

@@ -1,32 +1,33 @@
 // =============================================================================
-// sayfalar/basvuru.js – Sahiplenme başvurusu (giriş gerekli)
+// sayfalar/basvuru.js – Sahiplenme başvurusu (giriş ve doğrulanmış e-posta gerekli)
 // =============================================================================
 import { el, ikon, icerikDegistir, sayiParametresi } from '../dom.js';
 import { apiGet, apiPost, ApiHatasi } from '../api.js';
-import { girisGerekli } from '../auth.js';
+import { dogrulanmisKullaniciGerekli } from '../auth.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
 import {
   hataGoster, hataMetni, formHatalariniGoster, formHatalariniTemizle, butonBekle,
-  belirtmeHali, etiket, tarihFormatla, istegeBagli
+  belirtmeHali, etiket, tarihFormatla
 } from '../ui.js';
-import { hayvanOzetSatiri, ekmekKirintisi, sayfaMesaji, kurumAdi } from '../kartlar.js';
+import { hayvanOzetSatiri, ekmekKirintisi, sayfaMesaji } from '../kartlar.js';
 
 const ACIKLAMA_MIN = 10;
 const ACIKLAMA_MAX = 2000;
 const EV_TIPLERI = ['Apartman', 'Bahçeli ev', 'Müstakil ev', 'Diğer'];
+const EVET_HAYIR = [['evet', 'Evet'], ['hayir', 'Hayır']];
 const kap = document.getElementById('basvuru-icerik');
 const hayvanId = sayiParametresi('hayvan');
 
-ustMenuyuYerlestir({ acilBant: false });
+ustMenuyuYerlestir();
 altBilgiyiYerlestir();
 yukle();
 
 async function yukle() {
-  const kullanici = await girisGerekli().catch((hata) => {
+  const kullanici = await dogrulanmisKullaniciGerekli().catch((hata) => {
     hataGoster(kap, hataMetni(hata), yukle);
     return undefined;
   });
-  if (!kullanici) return; // giriş sayfasına yönlendirildi veya hata gösterildi
+  if (!kullanici) return; // giriş/doğrulama sayfasına yönlendirildi veya hata gösterildi
 
   if (!hayvanId) {
     mesajGoster({ baslik: 'Başvuru yapılacak hayvan seçilmedi', aciklama: 'Başvurmak istediğin dostu hayvanlar sayfasından seçebilirsin.' });
@@ -42,13 +43,15 @@ async function yukle() {
   let hayvan;
   let basvurular;
   try {
-    [hayvan, basvurular] = await Promise.all([
+    const [h, b] = await Promise.all([
       apiGet(`/api/animals/${hayvanId}`),
-      apiGet('/api/applications/me')
+      apiGet('/api/applications/giden', { animal_id: hayvanId })
     ]);
+    hayvan = h;
+    basvurular = Array.isArray(b) ? b : (b?.kayitlar || []);
   } catch (hata) {
     if (hata instanceof ApiHatasi && hata.durum === 404) {
-      mesajGoster({ baslik: 'Bu dostumuzu bulamadık', aciklama: 'Hayvan kaldırılmış ya da bağlantı hatalı olabilir.' });
+      mesajGoster({ baslik: 'Bu ilanı bulamadık', aciklama: 'İlan kaldırılmış ya da bağlantı hatalı olabilir.' });
     } else {
       hataGoster(kap, hataMetni(hata), yukle);
     }
@@ -57,7 +60,16 @@ async function yukle() {
 
   document.title = `${hayvan.ad} için başvuru – PatiPortal`;
 
-  const mevcut = basvurular.find((b) => b.hayvan_id === hayvan.id && ['beklemede', 'onaylandi'].includes(b.durum));
+  if (hayvan.sahip?.id === kullanici.id) {
+    mesajGoster({
+      baslik: 'Kendi ilanına başvuramazsın',
+      aciklama: 'Bu ilanı sen açtın. Gelen başvuruları ilan yönetiminden görebilirsin.',
+      eylemler: [el('a', { class: 'btn btn-ana', href: '/ilanlarim.html', text: 'İlanlarım' })]
+    }, hayvan);
+    return;
+  }
+
+  const mevcut = basvurular.find((b) => ['beklemede', 'onaylandi'].includes(b.durum));
   if (mevcut) {
     mesajGoster({
       baslik: `${hayvan.ad} için zaten bir başvurun var`,
@@ -68,13 +80,13 @@ async function yukle() {
     return;
   }
 
-  if (hayvan.durum !== 'barinakta') {
+  if (hayvan.durum !== 'yayinda') {
     const aciklamalar = {
       sahiplendirildi: 'Bu dostumuz yuvasını buldu.',
-      tedavide: 'Bu dostumuzun tedavisi sürüyor; tedavisi bitince başvurulara açılacak.'
+      rezerve: 'Bu dostumuz için bir başvuru onaylandı; teslim tamamlanana kadar yeni başvuru alınmıyor.'
     };
     mesajGoster({
-      baslik: 'Bu dostumuz şu an başvuru kabul etmiyor',
+      baslik: 'Bu ilan şu an başvuru kabul etmiyor',
       aciklama: aciklamalar[hayvan.durum] || '',
       eylemler: [el('a', { class: 'btn btn-ana', href: '/hayvanlar.html', text: 'Diğer dostlara göz at' })]
     }, hayvan);
@@ -110,12 +122,17 @@ function formuCiz(hayvan, kullanici) {
       el('legend', { class: 'form-etiket' }, ['Ev tipi ', el('span', { class: 'zorunlu', 'aria-hidden': 'true', text: '*' })]),
       secimGrubu('ev_tipi', EV_TIPLERI.map((t) => [t, t]))
     ]),
-    el('div', { class: 'form-alan' }, [
-      el('label', { for: 'onceki_deneyim' }, ['Daha önce hayvan baktın mı? ', istegeBagli()]),
-      el('textarea', {
-        id: 'onceki_deneyim', name: 'onceki_deneyim', rows: '3', maxlength: '1000',
-        placeholder: 'Ör. 5 yıl boyunca bir kedim oldu. Evde şu an başka hayvan yok.'
-      })
+    el('fieldset', { class: 'form-alan' }, [
+      el('legend', { class: 'form-etiket', text: 'Evde çocuk var mı?' }),
+      el('div', { class: 'secim-grubu' }, EVET_HAYIR.map(([deger, metin]) => el('label', {}, [
+        el('input', { type: 'radio', name: 'evde_cocuk_var', value: deger }), el('span', { text: metin })
+      ])))
+    ]),
+    el('fieldset', { class: 'form-alan' }, [
+      el('legend', { class: 'form-etiket', text: 'Evde başka hayvan var mı?' }),
+      el('div', { class: 'secim-grubu' }, EVET_HAYIR.map(([deger, metin]) => el('label', {}, [
+        el('input', { type: 'radio', name: 'evde_baska_hayvan_var', value: deger }), el('span', { text: metin })
+      ])))
     ]),
     el('div', { class: 'form-alan' }, [
       el('label', { for: 'aciklama' }, [`Neden ${belirtmeHali(hayvan.ad)} sahiplenmek istiyorsun? `, el('span', { class: 'zorunlu', 'aria-hidden': 'true', text: '*' })]),
@@ -129,17 +146,16 @@ function formuCiz(hayvan, kullanici) {
         sayac
       ])
     ]),
-    el('div', { class: 'form-alan' }, [
-      el('label', { for: 'telefon', text: 'Telefon' }),
-      el('input', { id: 'telefon', type: 'tel', value: kullanici.telefon || '', readonly: true, 'aria-describedby': 'telefon-yardim' }),
-      el('p', { class: 'form-yardim', id: 'telefon-yardim', text: 'Telefon numaran profilinden alınır; kurum seninle bu numaradan iletişime geçer.' })
+    el('div', { class: 'uyari-kutusu uyari-kutusu-bilgi', style: { marginBottom: '16px' } }, [
+      ikon('bilgi'),
+      el('div', { class: 'uyari-kutusu-metin' }, [el('p', { text: 'Telefon numaran bu aşamada paylaşılmaz. Başvurun onaylanırsa ve profilindeki gizlilik ayarı izin verirse karşı tarafa gösterilir; o zamana kadar site içinden mesajlaşırsınız.' })])
     ]),
     el('div', { class: 'form-alan' }, [
       el('label', { class: 'secim-kutusu secim-kutusu-ust' }, [
         el('input', { type: 'checkbox', name: 'kvkk_onay', required: true }),
         el('span', {}, [
           el('a', { href: '/kvkk.html', target: '_blank', rel: 'noopener', text: 'KVKK Aydınlatma Metni' }),
-          '\'ni okudum; başvuru bilgilerimin ve telefonumun ilgili kurumla paylaşılmasını kabul ediyorum.'
+          '\'ni okudum; başvuru bilgilerimin ilan sahibiyle paylaşılmasını kabul ediyorum.'
         ])
       ])
     ]),
@@ -149,7 +165,7 @@ function formuCiz(hayvan, kullanici) {
   icerikDegistir(kap, [
     ekmekKirintisi([['Anasayfa', '/index.html'], ['Hayvanlar', '/hayvanlar.html'], [hayvan.ad, `/hayvan.html?id=${hayvan.id}`], ['Başvuru']]),
     el('h1', { text: 'Sahiplenme başvurusu' }),
-    el('p', { class: 'sayfa-giris', text: 'Birkaç soruyla kendini ve evini tanıt. Görevli başvurunu değerlendirip seninle iletişime geçer; onaylanınca teslim alma randevusu alabilirsin.' }),
+    el('p', { class: 'sayfa-giris', text: 'Birkaç soruyla kendini ve evini tanıt. İlan sahibi başvurunu değerlendirir; onaylarsa site içinden mesajlaşıp buluşma ayarlarsınız.' }),
     el('div', { class: 'kart', style: { marginBottom: '20px' } }, [hayvanOzetSatiri(hayvan)]),
     el('div', { class: 'kart' }, [form])
   ]);
@@ -170,7 +186,8 @@ function degerler(form) {
   const secili = (ad) => form.querySelector(`input[name="${ad}"]:checked`)?.value ?? null;
   return {
     ev_tipi: secili('ev_tipi'),
-    onceki_deneyim: form.elements.onceki_deneyim.value.trim(),
+    evde_cocuk_var: secili('evde_cocuk_var'),
+    evde_baska_hayvan_var: secili('evde_baska_hayvan_var'),
     aciklama: form.elements.aciklama.value.trim(),
     kvkk_onay: form.elements.kvkk_onay.checked
   };
@@ -194,9 +211,10 @@ async function gonder(olay, form, hayvan) {
       await apiPost('/api/applications', {
         animal_id: hayvan.id,
         ev_tipi: v.ev_tipi,
-        onceki_deneyim: v.onceki_deneyim,
         aciklama: v.aciklama,
-        kvkk_onay: true
+        kvkk_onay: true,
+        ...(v.evde_cocuk_var ? { evde_cocuk_var: v.evde_cocuk_var === 'evet' } : {}),
+        ...(v.evde_baska_hayvan_var ? { evde_baska_hayvan_var: v.evde_baska_hayvan_var === 'evet' } : {})
       });
       tesekkurGoster(hayvan);
     } catch (hata) {
@@ -216,7 +234,7 @@ function tesekkurGoster(hayvan) {
   icerikDegistir(kap, el('div', { class: 'bos-durum', role: 'status' }, [
     el('span', { class: 'bos-durum-ikon', style: { background: 'var(--basari-zemin)', color: 'var(--basari)' } }, [ikon('onay')]),
     el('h1', { style: { fontSize: '26px', margin: 0 }, text: 'Teşekkürler, başvurun alındı!' }),
-    el('p', { text: `${hayvan.ad} için başvurun ${kurumAdi(hayvan) || 'kurum'} görevlisine iletildi. Değerlendirme genellikle 3 iş günü içinde yapılır. Başvurun onaylanınca Hesabım sayfasından teslim alma randevusu alabilirsin.` }),
+    el('p', { text: `${hayvan.ad} için başvurun ilan sahibine iletildi. Sahibi başvurunu değerlendirdiğinde bildirim alırsın; durumunu Hesabım sayfasından takip edebilirsin.` }),
     el('div', { class: 'satir', style: { justifyContent: 'center', marginTop: '8px' } }, [
       el('a', { class: 'btn btn-ana', href: '/hesabim.html#basvurular', text: 'Hesabım' }),
       el('a', { class: 'btn btn-cerceve', href: '/hayvanlar.html', text: 'Diğer dostlara göz at' })

@@ -19,7 +19,7 @@
 <main id="icerik" class="dar-sayfa">
   <div class="kart">
     <h1>Kayıt ol</h1>
-    <p class="sayfa-giris">Sahiplenme başvurusu yapmak ve ihtiyaçlara destek olmak için bir hesap oluştur.</p>
+    <p class="sayfa-giris">İlan açmak, başvuru yapmak ve mesajlaşmak için ücretsiz bir hesap oluştur.</p>
     <form id="kayit-formu" novalidate>
       <div class="form-alan">
         <label for="ad_soyad">Ad soyad <span class="zorunlu" aria-hidden="true">*</span></label>
@@ -30,9 +30,13 @@
         <input id="email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="120" required>
       </div>
       <div class="form-alan">
-        <label for="telefon">Telefon <span class="zorunlu" aria-hidden="true">*</span></label>
-        <input id="telefon" name="telefon" type="tel" autocomplete="tel" inputmode="tel" placeholder="05xx xxx xx xx" maxlength="20" aria-describedby="telefon-yardim" required>
-        <p class="form-yardim" id="telefon-yardim">Başvurularında kurum seninle bu numaradan iletişime geçer.</p>
+        <label for="telefon">Telefon <span class="istege-bagli">(isteğe bağlı)</span></label>
+        <input id="telefon" name="telefon" type="tel" autocomplete="tel" inputmode="tel" placeholder="05xx xxx xx xx" maxlength="20" aria-describedby="telefon-yardim">
+        <p class="form-yardim" id="telefon-yardim">Numaran herkese gösterilmez; yalnızca bir başvuru onaylanınca ve sen izin verirsen karşı tarafla paylaşılır.</p>
+      </div>
+      <div class="form-alan">
+        <label for="sehir">Şehir <span class="zorunlu" aria-hidden="true">*</span></label>
+        <select id="sehir" name="sehir" autocomplete="address-level1" required><option value="">Şehir seçin</option></select>
       </div>
       <div class="form-alan">
         <label for="sifre">Şifre <span class="zorunlu" aria-hidden="true">*</span></label>
@@ -55,6 +59,12 @@
         <label class="secim-kutusu secim-kutusu-ust">
           <input type="checkbox" name="kvkk_onay" required>
           <span><a href="/kvkk.html" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>'ni okudum, kişisel verilerimin işlenmesini kabul ediyorum.</span>
+        </label>
+      </div>
+      <div class="form-alan">
+        <label class="secim-kutusu secim-kutusu-ust">
+          <input type="checkbox" name="sartlar_onay" required>
+          <span>Kullanım şartlarını ve topluluk kurallarını kabul ediyorum: hayvan satmayacağım, ücret veya kapora istemeyeceğim.</span>
         </label>
       </div>
       <button class="btn btn-ana btn-blok" type="submit">Kayıt ol</button>

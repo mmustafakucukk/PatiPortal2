@@ -9,7 +9,7 @@ import { formHatalariniGoster, formHatalariniTemizle, butonBekle, sifreGosterBag
 const form = document.getElementById('giris-formu');
 const donus = new URLSearchParams(window.location.search).get('donus');
 
-ustMenuyuYerlestir({ acilBant: false });
+ustMenuyuYerlestir();
 altBilgiyiYerlestir();
 sifreGosterBagla(document.getElementById('sifre-goster'), form.elements.sifre);
 

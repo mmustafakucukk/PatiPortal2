@@ -6,7 +6,7 @@ import { el, ikon, icerikDegistir } from './dom.js';
 
 export const EN_UZUN_KENAR = 1600;
 export const JPEG_KALITESI = 0.85;
-export const EN_FAZLA_FOTOGRAF = 10;
+export const EN_FAZLA_FOTOGRAF = 8;
 
 function resimYukle(dosya) {
   return new Promise((coz, reddet) => {

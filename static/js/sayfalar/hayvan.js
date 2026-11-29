@@ -1,15 +1,16 @@
 // =============================================================================
-// sayfalar/hayvan.js – Hayvan profili: galeri, bilgiler, kurum, sahiplenme
+// sayfalar/hayvan.js – İlan detayı: galeri, bilgiler, ilan sahibi, başvuru
 // butonu ve aşı karnesi
 // =============================================================================
-import { el, ikon, icerikDegistir, sayiParametresi, telLinki } from '../dom.js';
-import { apiGet, ApiHatasi } from '../api.js';
+import { el, ikon, icerikDegistir, sayiParametresi } from '../dom.js';
+import { apiGet, apiPost, ApiHatasi } from '../api.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
+import { mevcutKullanici, girisAdresi } from '../auth.js';
 import {
-  hataGoster, bosDurumGoster, hataMetni, etiket, etiketRozeti, yasMetni, ayYil,
-  belirtmeHali
+  hataGoster, bosDurumGoster, hataMetni, toast, etiket, etiketRozeti, ayYil,
+  belirtmeHali, tarihFormatla
 } from '../ui.js';
-import { FOTOGRAF_YOK, KURUM_YOK, asiRozeti, ekmekKirintisi, asiKarnesiTablosu, turAdi } from '../kartlar.js';
+import { FOTOGRAF_YOK, FOTOGRAF_YOK_KUCUK, asiRozeti, ekmekKirintisi, asiKarnesiTablosu, turAdi, konumMetni } from '../kartlar.js';
 
 const kap = document.getElementById('hayvan-detay');
 const hayvanId = sayiParametresi('id');
@@ -41,8 +42,8 @@ function bulunamadi() {
     ekmekKirintisi([['Anasayfa', '/index.html'], ['Hayvanlar', '/hayvanlar.html'], ['Bulunamadı']]),
     el('div', { class: 'bos-durum' }, [
       el('span', { class: 'bos-durum-ikon' }, [ikon('pati')]),
-      el('h1', { style: { fontSize: '22px', margin: 0 }, text: 'Bu dostumuzu bulamadık' }),
-      el('p', { text: 'Aradığın hayvan kaldırılmış ya da bağlantı hatalı olabilir. Yuva arayan diğer dostlarımıza göz atabilirsin.' }),
+      el('h1', { style: { fontSize: '22px', margin: 0 }, text: 'Bu ilanı bulamadık' }),
+      el('p', { text: 'Aradığın ilan kaldırılmış, yayından alınmış ya da bağlantı hatalı olabilir. Yuva arayan diğer dostlarımıza göz atabilirsin.' }),
       el('a', { class: 'btn btn-ana', href: '/hayvanlar.html', text: 'Hayvanlara göz at' })
     ])
   ]));
@@ -63,12 +64,13 @@ async function yukle() {
     return;
   }
   document.title = `${hayvan.ad} – PatiPortal`;
-  ciz(hayvan);
+  const kullanici = await mevcutKullanici().catch(() => null);
+  ciz(hayvan, kullanici);
   asiKarnesiniYukle(hayvan);
 }
 
 // -----------------------------------------------------------------------------
-function ciz(h) {
+function ciz(h, kullanici) {
   const { ozet, devami } = aciklamayiBol(h.karakter_notu);
   icerikDegistir(kap, [
     ekmekKirintisi([['Anasayfa', '/index.html'], ['Hayvanlar', '/hayvanlar.html'], [h.ad]]),
@@ -81,14 +83,16 @@ function ciz(h) {
         bilgiTablosu(h),
         h.saglik_durumu && [el('h2', { class: 'alt-baslik', text: 'Sağlık notu' }), el('p', { class: 'detay-metin', text: h.saglik_durumu })],
         devami && [el('h2', { class: 'alt-baslik', text: 'Karakteri' }), el('p', { class: 'detay-metin', text: devami })],
-        sahiplenmeKarti(h),
-        kurumKarti(h)
+        h.sahiplendirme_nedeni && [el('h2', { class: 'alt-baslik', text: 'Neden yuva arıyor?' }), el('p', { class: 'detay-metin', text: h.sahiplendirme_nedeni })],
+        h.ev_ortami_notu && [el('h2', { class: 'alt-baslik', text: 'Nasıl bir yuva arıyor?' }), el('p', { class: 'detay-metin', text: h.ev_ortami_notu })],
+        sahiplenmeKarti(h, kullanici),
+        sahipKarti(h)
       ])
     ]),
     el('section', { class: 'kart asi-karnesi', 'aria-labelledby': 'karne-baslik', id: 'asi-karnesi' }, [
       el('div', { class: 'kart-baslik' }, [
         el('h2', { id: 'karne-baslik', text: 'Aşı karnesi' }),
-        el('p', { text: 'Kayıtlar kurum görevlileri tarafından girilir.' })
+        el('p', { text: 'Kayıtları ilan sahibi girer; belgesi olanlar "Belgeyi gör" ile doğrulanabilir.' })
       ]),
       el('div', { id: 'karne-icerik' })
     ])
@@ -104,12 +108,11 @@ function aciklamayiBol(metin) {
 }
 
 function rozetler(h) {
-  const kurumTuru = h.kurum?.tur || null;
   return [
+    h.acil && h.durum === 'yayinda' && el('span', { class: 'rozet rozet-buyuk rozet-acil', text: 'Acil yuva aranıyor' }),
     asiRozeti(h, 'rozet-buyuk'),
     h.kisirlastirildi && el('span', { class: 'rozet rozet-buyuk rozet-bilgi', text: 'Kısırlaştırılmış' }),
-    h.durum === 'barinakta' && kurumTuru && el('span', { class: 'rozet rozet-buyuk rozet-notr', text: kurumTuru === 'klinik' ? 'Klinikte' : 'Barınakta' }),
-    h.durum !== 'barinakta' && etiketRozeti('durum', h.durum, 'rozet-buyuk')
+    h.durum !== 'yayinda' && etiketRozeti('durum', h.durum, 'rozet-buyuk')
   ];
 }
 
@@ -138,28 +141,42 @@ function galeri(h) {
 }
 
 function bilgiTablosu(h) {
-  const gelis = h.kurum?.tur === 'klinik' ? 'Kliniğe geliş' : 'Barınağa geliş';
   const hucre = (baslik, deger) => el('div', {}, [el('dt', { text: baslik }), el('dd', { text: deger })]);
   return el('dl', { class: 'bilgi-tablosu' }, [
     hucre('Tür / Cins', [turAdi(h), h.cins].filter(Boolean).join(' · ') || '—'),
     hucre('Cinsiyet', etiket('cinsiyet', h.cinsiyet)),
-    hucre('Yaş', h.dogum_tarihi ? yasMetni(h.dogum_tarihi) : (h.yas_metni || 'Bilinmiyor')),
-    hucre(gelis, h.olusturma_tarihi ? ayYil(h.olusturma_tarihi) : '—')
+    hucre('Yaş', h.yas_metni || 'Bilinmiyor'),
+    hucre('Konum', konumMetni(h) || '—'),
+    hucre('Çocuklarla', etiket('uyum', h.uyum_cocuk)),
+    hucre('Diğer hayvanlarla', etiket('uyum', h.uyum_diger_hayvan)),
+    hucre('İlan tarihi', h.yayin_tarihi ? tarihFormatla(h.yayin_tarihi) : (h.olusturma_tarihi ? ayYil(h.olusturma_tarihi) : '—'))
   ]);
 }
 
-function sahiplenmeKarti(h) {
-  if (h.durum === 'barinakta') {
+function sahiplenmeKarti(h, kullanici) {
+  const benimIlanim = !!kullanici && h.sahip?.id === kullanici.id;
+  if (benimIlanim) {
     return el('div', { class: 'cta-karti' }, [
-      el('a', { class: 'btn btn-ana btn-buyuk btn-blok', href: `/basvuru.html?hayvan=${encodeURIComponent(h.id)}`, text: `${belirtmeHali(h.ad)} sahiplenmek istiyorum` }),
-      el('p', { text: 'Başvurun görevliye iletilir, genellikle 3 iş günü içinde dönüş yapılır.' })
+      el('div', { class: 'uyari-kutusu uyari-kutusu-bilgi' }, [
+        ikon('bilgi'),
+        el('div', { class: 'uyari-kutusu-metin' }, [el('strong', { text: 'Bu senin ilanın' }), el('p', { text: `Durum: ${etiket('durum', h.durum)}` })])
+      ]),
+      el('a', { class: 'btn btn-cerceve btn-blok', href: `/ilan-duzenle.html?id=${encodeURIComponent(h.id)}`, style: { marginTop: '12px' }, text: 'İlanı düzenle' })
+    ]);
+  }
+  if (h.durum === 'yayinda') {
+    const hedef = `/basvuru.html?hayvan=${encodeURIComponent(h.id)}`;
+    return el('div', { class: 'cta-karti' }, [
+      el('a', { class: 'btn btn-ana btn-buyuk btn-blok', href: kullanici ? hedef : girisAdresi(hedef), text: `${belirtmeHali(h.ad)} sahiplenmek istiyorum` }),
+      el('p', { text: kullanici ? 'Başvurun ilan sahibine iletilir; onaylarsa site içinden mesajlaşarak buluşabilirsiniz.' : 'Başvuru yapmak için önce giriş yapman gerekir.' }),
+      kullanici && mesajDugmesi(h)
     ]);
   }
   const durumlar = {
     sahiplendirildi: ['basari', 'kalp', 'Yuvasını buldu', 'Bu dostumuz yeni ailesiyle birlikte. Desteğin için teşekkürler!'],
-    tedavide: ['bilgi', 'bilgi', 'Tedavisi sürüyor', 'Tedavisi tamamlanınca sahiplenme başvurularına açılacak.']
+    rezerve: ['bilgi', 'bilgi', 'Rezerve edildi', 'Bir başvuru onaylandı; teslim tamamlanana kadar yeni başvuru alınmıyor.']
   };
-  const [tur, ikonAdi, baslik, aciklama] = durumlar[h.durum] || durumlar.tedavide;
+  const [tur, ikonAdi, baslik, aciklama] = durumlar[h.durum] || ['bilgi', 'bilgi', 'Şu an başvuruya kapalı', 'Bu ilan şu anda yeni başvuru kabul etmiyor.'];
   return el('div', { class: 'cta-karti' }, [
     el('div', { class: `uyari-kutusu uyari-kutusu-${tur}`, role: 'status' }, [
       ikon(ikonAdi),
@@ -169,26 +186,39 @@ function sahiplenmeKarti(h) {
   ]);
 }
 
-function kurumKarti(h) {
-  const k = h.kurum;
+/** Başvurmadan önce ilan sahibine soru sormak için konuşma açar. */
+function mesajDugmesi(h) {
+  const dugme = el('button', { class: 'btn btn-cerceve btn-blok', type: 'button', style: { marginTop: '8px' } }, [ikon('mesaj'), 'İlan sahibine mesaj gönder']);
+  dugme.addEventListener('click', async () => {
+    dugme.disabled = true;
+    try {
+      const konusma = await apiPost('/api/conversations', { animal_id: h.id });
+      window.location.href = `/mesajlar.html?id=${konusma.id}`;
+    } catch (hata) {
+      dugme.disabled = false;
+      toast(hata instanceof ApiHatasi && hata.durum === 403 ? 'Mesaj göndermek için e-postanı doğrulamalısın.' : hataMetni(hata), 'hata', 6000);
+    }
+  });
+  return dugme;
+}
+
+/** İlan sahibinin herkese açık özeti: telefon ve e-posta asla gösterilmez. */
+function sahipKarti(h) {
+  const k = h.sahip;
   if (!k) return null;
-  const tel = telLinki(k.telefon);
-  return el('section', { class: 'kurum-karti detay-kurum', 'aria-labelledby': 'kurum-baslik' }, [
+  const puan = k.puan_sayisi > 0 ? `${Number(k.puan_ortalamasi).toFixed(1)} / 5 (${k.puan_sayisi} değerlendirme)` : 'Henüz değerlendirme yok';
+  return el('section', { class: 'kurum-karti detay-kurum', 'aria-labelledby': 'sahip-baslik' }, [
     el('div', { class: 'kurum-karti-ust' }, [
-      el('img', { class: 'kurum-karti-logo', src: KURUM_YOK, alt: '', width: '56', height: '56' }),
+      el('img', { class: 'kurum-karti-logo', src: k.profil_foto_url || FOTOGRAF_YOK_KUCUK, alt: '', width: '56', height: '56' }),
       el('div', {}, [
-        el('p', { class: 'metin-ikincil metin-kucuk', style: { margin: 0 }, text: 'Bulunduğu kurum' }),
-        el('h2', { class: 'kurum-karti-ad', id: 'kurum-baslik', text: k.ad }),
-        etiketRozeti('kurum_tur', k.tur)
+        el('p', { class: 'metin-ikincil metin-kucuk', style: { margin: 0 }, text: 'İlan sahibi' }),
+        el('h2', { class: 'kurum-karti-ad', id: 'sahip-baslik', text: k.ad }),
+        k.eposta_dogrulandi && el('span', { class: 'rozet rozet-basari', text: 'E-postası doğrulanmış' })
       ])
     ]),
     el('ul', { class: 'kurum-karti-bilgi' }, [
-      k.adres && el('li', {}, [ikon('konum'), k.adres]),
-      k.telefon && el('li', {}, [ikon('telefon'), tel ? el('a', { href: tel, text: k.telefon }) : k.telefon]),
-      k.email && el('li', {}, [ikon('belge'), el('a', { href: `mailto:${k.email}`, text: k.email })])
-    ]),
-    el('div', { class: 'kurum-karti-alt' }, [
-      el('a', { href: `/kurum.html?id=${encodeURIComponent(k.id)}` }, ['Kurum sayfasına git'])
+      konumMetni(h) && el('li', {}, [ikon('konum'), konumMetni(h)]),
+      el('li', {}, [ikon('kalp'), puan])
     ])
   ]);
 }

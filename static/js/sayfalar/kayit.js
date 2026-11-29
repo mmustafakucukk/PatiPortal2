@@ -1,7 +1,9 @@
 // =============================================================================
-// sayfalar/kayit.js – Kayıt: canlı şifre kontrolü, KVKK onayı, sunucu alan hataları
+// sayfalar/kayit.js – Kayıt: canlı şifre kontrolü, KVKK ve şart onayı, sunucu alan hataları
 // =============================================================================
 import { apiPost, ApiHatasi } from '../api.js';
+import { SEHIRLER } from '../sehirler.js';
+import { el } from '../dom.js';
 import { mevcutKullanici, girisSonrasiAdres, oturumOnbelleginiTemizle } from '../auth.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
 import { formHatalariniGoster, formHatalariniTemizle, butonBekle, sifreGosterBagla, toast, hataMetni, epostaGecerliMi, telefonGecerliMi } from '../ui.js';
@@ -10,9 +12,10 @@ const SIFRE_MIN = 8;
 const form = document.getElementById('kayit-formu');
 const donus = new URLSearchParams(window.location.search).get('donus');
 
-ustMenuyuYerlestir({ acilBant: false });
+ustMenuyuYerlestir();
 altBilgiyiYerlestir();
 sifreGosterBagla(document.getElementById('sifre-goster'), form.elements.sifre);
+form.elements.sehir.append(...SEHIRLER.map((x) => el('option', { value: x, text: x })));
 
 if (donus) document.getElementById('giris-baglantisi').href = `/giris.html?donus=${encodeURIComponent(donus)}`;
 
@@ -40,10 +43,12 @@ function istemciDogrulama(v) {
   const hatalar = {};
   if (v.ad_soyad.length < 2) hatalar.ad_soyad = 'Ad soyad en az 2 karakter olmalı.';
   if (!epostaGecerliMi(v.email)) hatalar.email = 'Geçerli bir e-posta adresi girin.';
-  if (!telefonGecerliMi(v.telefon)) hatalar.telefon = 'Geçerli bir cep telefonu girin (ör. 0555 123 45 67).';
+  if (v.telefon && !telefonGecerliMi(v.telefon)) hatalar.telefon = 'Geçerli bir cep telefonu girin (ör. 0555 123 45 67).';
+  if (!v.sehir) hatalar.sehir = 'Şehrini seç.';
   if (v.sifre.length < SIFRE_MIN) hatalar.sifre = 'Şifre en az 8 karakter olmalı.';
   if (v.sifre !== v.sifre_tekrar) hatalar.sifre_tekrar = 'Şifreler aynı değil.';
   if (!v.kvkk_onay) hatalar.kvkk_onay = 'Devam etmek için KVKK metnini onaylamalısın.';
+  if (!v.sartlar_onay) hatalar.sartlar_onay = 'Devam etmek için kullanım şartlarını kabul etmelisin.';
   return hatalar;
 }
 
@@ -54,9 +59,11 @@ form.addEventListener('submit', async (olay) => {
     ad_soyad: form.elements.ad_soyad.value.trim(),
     email: form.elements.email.value.trim(),
     telefon: form.elements.telefon.value.trim(),
+    sehir: form.elements.sehir.value,
     sifre: form.elements.sifre.value,
     sifre_tekrar: form.elements.sifre_tekrar.value,
-    kvkk_onay: form.elements.kvkk_onay.checked
+    kvkk_onay: form.elements.kvkk_onay.checked,
+    sartlar_onay: form.elements.sartlar_onay.checked
   };
   const hatalar = istemciDogrulama(v);
   if (Object.keys(hatalar).length) {
@@ -65,9 +72,12 @@ form.addEventListener('submit', async (olay) => {
   }
 
   await butonBekle(form.querySelector('[type="submit"]'), async () => {
+    let sonuc;
     try {
-      await apiPost('/api/auth/register', {
-        ad_soyad: v.ad_soyad, email: v.email, telefon: v.telefon, sifre: v.sifre, kvkk_onay: v.kvkk_onay
+      sonuc = await apiPost('/api/auth/register', {
+        ad_soyad: v.ad_soyad, email: v.email, sifre: v.sifre, sehir: v.sehir,
+        kvkk_onay: v.kvkk_onay, sartlar_onay: v.sartlar_onay,
+        ...(v.telefon ? { telefon: v.telefon } : {})
       });
     } catch (hata) {
       if (hata instanceof ApiHatasi && hata.durum === 400) formHatalariniGoster(form, hata.alanlar, Object.keys(hata.alanlar).length ? '' : hata.message);
@@ -75,15 +85,12 @@ form.addEventListener('submit', async (olay) => {
       else formHatalariniGoster(form, {}, hataMetni(hata));
       return;
     }
-    // Kayıt oturum açmaz; aynı bilgilerle giriş yapılır
-    try {
-      const kullanici = await apiPost('/api/auth/login', { email: v.email, sifre: v.sifre });
-      oturumOnbelleginiTemizle();
-      toast('Hesabın oluşturuldu, hoş geldin!', 'basari');
-      window.location.href = girisSonrasiAdres(kullanici, donus);
-    } catch {
-      toast('Hesabın oluşturuldu. Şimdi giriş yapabilirsin.', 'basari', 6000);
-      window.location.href = `/giris.html${donus ? `?donus=${encodeURIComponent(donus)}` : ''}`;
-    }
+    // Kayıt oturumu otomatik açar; e-posta doğrulaması için ilgili sayfaya gidilir.
+    // Geliştirme ortamında yanıtla gelen token bağlantıya eklenir (canlıda e-posta ile gider).
+    oturumOnbelleginiTemizle();
+    toast('Hesabın oluşturuldu, hoş geldin!', 'basari');
+    const token = sonuc?.dogrulama_tokeni;
+    const sonra = donus ? `&donus=${encodeURIComponent(donus)}` : '';
+    window.location.href = `/eposta-dogrula.html?${token ? `token=${encodeURIComponent(token)}` : 'yeni=1'}${sonra}`;
   });
 });

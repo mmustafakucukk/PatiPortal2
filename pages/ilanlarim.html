@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>İlanlarım – PatiPortal</title>
+  <meta name="description" content="Açtığın sahiplendirme ilanlarını yönet.">
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Nunito:wght@800&display=swap">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<div id="ust-menu"></div>
+
+<main id="icerik" class="konteyner" style="padding-block:24px 56px">
+  <div class="sayfa-baslik">
+    <div>
+      <h1>İlanlarım</h1>
+      <p aria-live="polite" id="ozet">İlanların yükleniyor…</p>
+    </div>
+    <div class="liste-araclar">
+      <label for="durum-filtre" class="gizli-erisim">Duruma göre filtrele</label>
+      <select id="durum-filtre">
+        <option value="">Tüm durumlar</option>
+        <option value="yayinda">Yayında</option>
+        <option value="onay_bekliyor">Onay bekliyor</option>
+        <option value="taslak">Taslak</option>
+        <option value="rezerve">Rezerve</option>
+        <option value="sahiplendirildi">Yuvasını buldu</option>
+        <option value="reddedildi">Reddedildi</option>
+        <option value="kapatildi">Kapatıldı</option>
+      </select>
+      <a class="btn btn-ana" href="/ilan-ver.html">Yeni ilan ver</a>
+    </div>
+  </div>
+
+  <div class="izgara" id="ilan-listesi"></div>
+  <div id="sayfalama"></div>
+</main>
+
+<div id="alt-bilgi"></div>
+<script type="module" src="/static/js/sayfalar/ilanlarim.js"></script>
+</body>
+</html>

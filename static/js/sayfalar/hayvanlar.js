@@ -4,6 +4,7 @@
 // =============================================================================
 import { el, icerikDegistir } from '../dom.js';
 import { apiGet, sayfaliYanit, hayvanTurleriniGetir } from '../api.js';
+import { SEHIRLER } from '../sehirler.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
 import { yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, debounce, cekmeceAc, sayiFormatla } from '../ui.js';
 import { hayvanKarti, sayfalama } from '../kartlar.js';
@@ -12,6 +13,7 @@ const SAYFA_BOYUTU = 12;
 // yas_max dahildir (yas_max: 0 → 1 yaşından küçük)
 const YAS_GRUPLARI = { yavru: { yas_max: 0 }, genc: { yas_min: 1, yas_max: 2 }, yetiskin: { yas_min: 3 } };
 const CINSIYETLER = ['disi', 'erkek', 'bilinmiyor'];
+const SIRALAMALAR = ['yeni', 'eski', 'genc', 'yasli', 'ad'];
 
 const form = document.getElementById('filtre-formu');
 const filtreKarti = document.getElementById('filtre-karti');
@@ -38,7 +40,11 @@ function urldenOku() {
   const tamSayi = (ad) => (/^\d{1,9}$/.test(p.get(ad) || '') && Number(p.get(ad)) > 0 ? Number(p.get(ad)) : null);
   return {
     tur: tamSayi('tur'),
-    kurum: tamSayi('kurum'),
+    sehir: SEHIRLER.includes(p.get('sehir')) ? p.get('sehir') : '',
+    acil: p.get('acil') === '1',
+    cocuk: p.get('cocuk') === '1',
+    digerHayvan: p.get('diger_hayvan') === '1',
+    siralama: SIRALAMALAR.includes(p.get('siralama')) ? p.get('siralama') : 'yeni',
     cinsiyet: CINSIYETLER.includes(p.get('cinsiyet')) ? p.get('cinsiyet') : '',
     yas: YAS_GRUPLARI[p.get('yas')] ? p.get('yas') : '',
     asi: p.get('asi') === '1',
@@ -51,7 +57,11 @@ function urldenOku() {
 function urlyeYaz(yeniGecmis = false) {
   const p = new URLSearchParams();
   if (durum.tur) p.set('tur', durum.tur);
-  if (durum.kurum) p.set('kurum', durum.kurum);
+  if (durum.sehir) p.set('sehir', durum.sehir);
+  if (durum.acil) p.set('acil', '1');
+  if (durum.cocuk) p.set('cocuk', '1');
+  if (durum.digerHayvan) p.set('diger_hayvan', '1');
+  if (durum.siralama !== 'yeni') p.set('siralama', durum.siralama);
   if (durum.cinsiyet) p.set('cinsiyet', durum.cinsiyet);
   if (durum.yas) p.set('yas', durum.yas);
   if (durum.asi) p.set('asi', '1');
@@ -66,7 +76,11 @@ function urlyeYaz(yeniGecmis = false) {
 function apiParametreleri() {
   return {
     tur_id: durum.tur,
-    kurum_id: durum.kurum,
+    sehir: durum.sehir,
+    acil: durum.acil ? 'true' : null,
+    uyum_cocuk: durum.cocuk ? 'evet' : null,
+    uyum_diger_hayvan: durum.digerHayvan ? 'evet' : null,
+    siralama: durum.siralama,
     cinsiyet: durum.cinsiyet,
     ...(YAS_GRUPLARI[durum.yas] || {}),
     asilar_tam: durum.asi ? 'true' : null,
@@ -78,7 +92,7 @@ function apiParametreleri() {
 }
 
 function aktifFiltreSayisi() {
-  return [durum.tur, durum.kurum, durum.cinsiyet, durum.yas, durum.asi, durum.kisir].filter(Boolean).length;
+  return [durum.tur, durum.sehir, durum.cinsiyet, durum.yas, durum.asi, durum.kisir, durum.acil, durum.cocuk, durum.digerHayvan].filter(Boolean).length;
 }
 
 // -----------------------------------------------------------------------------
@@ -90,7 +104,11 @@ function formuDoldur() {
   form.querySelectorAll('input[name="yas"]').forEach((g) => { g.checked = g.value === durum.yas; });
   form.elements.asi.checked = durum.asi;
   form.elements.kisir.checked = durum.kisir;
-  form.elements.kurum.value = durum.kurum ? String(durum.kurum) : '';
+  form.elements.sehir.value = durum.sehir;
+  form.elements.acil.checked = durum.acil;
+  form.elements.cocuk.checked = durum.cocuk;
+  form.elements.diger_hayvan.checked = durum.digerHayvan;
+  form.elements.siralama.value = durum.siralama;
   aramaKutusu.value = durum.q;
   filtreButonunuGuncelle();
 }
@@ -102,7 +120,11 @@ function formdanOku() {
   durum.yas = form.querySelector('input[name="yas"]:checked')?.value || '';
   durum.asi = form.elements.asi.checked;
   durum.kisir = form.elements.kisir.checked;
-  durum.kurum = form.elements.kurum.value ? Number(form.elements.kurum.value) : null;
+  durum.sehir = form.elements.sehir.value;
+  durum.acil = form.elements.acil.checked;
+  durum.cocuk = form.elements.cocuk.checked;
+  durum.digerHayvan = form.elements.diger_hayvan.checked;
+  durum.siralama = form.elements.siralama.value || 'yeni';
 }
 
 function filtreButonunuGuncelle() {
@@ -145,12 +167,9 @@ async function baslat() {
   listele();
 }
 
-/** Tür ve kurum seçenekleri API'den gelir; yüklenemezse liste yine çalışır. */
+/** Tür seçenekleri API'den gelir; yüklenemezse liste yine çalışır. Şehirler sabit listeden. */
 async function secenekleriYukle() {
-  const [turler, kurumlar] = await Promise.all([
-    hayvanTurleriniGetir().catch(() => []),
-    apiGet('/api/institutions').catch(() => [])
-  ]);
+  const turler = await hayvanTurleriniGetir().catch(() => []);
 
   const turKabi = document.getElementById('tur-secim');
   turKabi.append(...turler.map((t) => el('label', {}, [
@@ -159,12 +178,11 @@ async function secenekleriYukle() {
   ])));
   if (durum.tur && !turler.some((t) => t.id === durum.tur)) durum.tur = null;
 
-  form.elements.kurum.append(...kurumlar.map((k) => el('option', { value: k.id, text: k.ad })));
-  if (durum.kurum && !kurumlar.some((k) => k.id === durum.kurum)) durum.kurum = null;
+  form.elements.sehir.append(...SEHIRLER.map((s) => el('option', { value: s, text: s })));
 }
 
 function filtreleriTemizle() {
-  durum = { ...durum, tur: null, kurum: null, cinsiyet: '', yas: '', asi: false, kisir: false, q: '', sayfa: 1 };
+  durum = { ...durum, tur: null, sehir: '', acil: false, cocuk: false, digerHayvan: false, siralama: 'yeni', cinsiyet: '', yas: '', asi: false, kisir: false, q: '', sayfa: 1 };
   formuDoldur();
   urlyeYaz();
   listele();
@@ -198,8 +216,8 @@ async function listele() {
   icerikDegistir(sayfalamaKabi, []);
   liste.setAttribute('aria-busy', 'true');
   try {
-    // Görevli giriş yapmışsa backend tüm durumları döner; bu sayfa yalnızca yuva arayanları gösterir
-    const sonuc = sayfaliYanit(await apiGet('/api/animals', { ...apiParametreleri(), durum: 'barinakta' }));
+    // Backend yalnızca yayındaki ilanları döner
+    const sonuc = sayfaliYanit(await apiGet('/api/animals', apiParametreleri()));
     if (no !== istekNo) return; // daha yeni bir istek var
 
     // İstenen sayfa son sayfadan büyükse sunucu son sayfayı döner
