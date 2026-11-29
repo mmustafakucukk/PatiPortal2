@@ -12,7 +12,7 @@ import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
 import { SEHIRLER } from '../sehirler.js';
 import {
   yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, toast, etiket, etiketRozeti, tarihFormatla,
-  formHatalariniGoster, formHatalariniTemizle, butonBekle, onayIste, modalAc, telefonGecerliMi
+  formHatalariniGoster, formHatalariniTemizle, butonBekle, onayIste, modalAc, telefonGecerliMi, sekmeKlavyesiBagla
 } from '../ui.js';
 import { hayvanOzetSatiri, FOTOGRAF_YOK_KUCUK, asiKarnesiTablosu } from '../kartlar.js';
 import { fotografKucult } from '../fotograf.js';
@@ -38,7 +38,11 @@ async function baslat() {
   if (!kullanici.eposta_dogrulandi) epostaUyarisi();
 
   document.querySelectorAll('.sekme').forEach((s) => s.addEventListener('click', () => sekmeAc(s.dataset.sekme, true)));
-  window.addEventListener('hashchange', () => sekmeAc(hashSekmesi(), false));
+  sekmeKlavyesiBagla(document.querySelector('[role="tablist"]'));
+  // Yalnızca geçerli bir sekme adı hash olunca sekme değişir (ör. #icerik sekmeyi sıfırlamaz)
+  window.addEventListener('hashchange', () => {
+    if (SEKMELER.includes(window.location.hash.replace('#', ''))) sekmeAc(hashSekmesi(), false);
+  });
   sekmeAc(hashSekmesi(), false);
 }
 

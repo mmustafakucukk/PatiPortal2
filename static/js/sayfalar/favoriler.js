@@ -6,7 +6,7 @@ import { el, icerikDegistir } from '../dom.js';
 import { apiGet, apiDelete, hayvanTurleriniGetir } from '../api.js';
 import { girisGerekli } from '../auth.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
-import { yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, toast, onayIste, butonBekle, tarihFormatla } from '../ui.js';
+import { yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, toast, onayIste, butonBekle, tarihFormatla, sekmeKlavyesiBagla } from '../ui.js';
 import { hayvanKarti } from '../kartlar.js';
 import { filtredenAdres, filtreOzeti } from '../kayitli-arama.js';
 
@@ -23,7 +23,11 @@ async function baslat() {
   const kullanici = await girisGerekli().catch(() => null);
   if (!kullanici) return;
   document.querySelectorAll('.sekme').forEach((s) => s.addEventListener('click', () => sekmeAc(s.dataset.sekme, true)));
-  window.addEventListener('hashchange', () => sekmeAc(hashSekmesi(), false));
+  sekmeKlavyesiBagla(document.querySelector('[role="tablist"]'));
+  // Yalnızca geçerli bir sekme adı hash olunca sekme değişir (ör. #icerik sekmeyi sıfırlamaz)
+  window.addEventListener('hashchange', () => {
+    if (SEKMELER.includes(window.location.hash.replace('#', ''))) sekmeAc(hashSekmesi(), false);
+  });
   sekmeAc(hashSekmesi(), false);
 }
 

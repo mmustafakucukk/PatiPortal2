@@ -701,3 +701,26 @@ export function sayfaMetasiniGuncelle({ baslik, aciklama, gorsel }) {
   yaz('meta[property="og:image"]', 'content', gorsel);
   if (gorsel) yaz('meta[name="twitter:card"]', 'content', 'summary_large_image');
 }
+
+/**
+ * role="tablist" için ok tuşu gezintisi (WAI-ARIA sekme deseni): ← → komşu sekmeye, Home/End ilk/son
+ * sekmeye geçer ve sekmeyi etkinleştirir. Etkin sekme sekme sırasına girer (roving tabindex).
+ */
+export function sekmeKlavyesiBagla(sekmeListesi) {
+  if (!sekmeListesi) return;
+  const sekmeler = () => Array.from(sekmeListesi.querySelectorAll('[role="tab"]'));
+  const guncelle = () => sekmeler().forEach((s) => s.setAttribute('tabindex', s.getAttribute('aria-selected') === 'true' ? '0' : '-1'));
+  sekmeListesi.addEventListener('keydown', (olay) => {
+    const liste = sekmeler();
+    const i = liste.indexOf(document.activeElement);
+    if (i < 0) return;
+    const hedefler = { ArrowRight: (i + 1) % liste.length, ArrowLeft: (i - 1 + liste.length) % liste.length, Home: 0, End: liste.length - 1 };
+    if (!(olay.key in hedefler)) return;
+    olay.preventDefault();
+    const hedef = liste[hedefler[olay.key]];
+    hedef.focus();
+    hedef.click();
+  });
+  new MutationObserver(guncelle).observe(sekmeListesi, { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
+  guncelle();
+}

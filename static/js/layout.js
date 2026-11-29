@@ -13,7 +13,14 @@ function atlamaBaglantisiEkle() {
   const ana = document.getElementById('icerik');
   if (!ana || document.querySelector('.atla-baglanti')) return;
   if (!ana.hasAttribute('tabindex')) ana.setAttribute('tabindex', '-1');
-  document.body.prepend(el('a', { class: 'atla-baglanti', href: '#icerik', text: 'İçeriğe geç' }));
+  const baglanti = el('a', { class: 'atla-baglanti', href: '#icerik', text: 'İçeriğe geç' });
+  // Adres çubuğundaki #hash değişmesin: hesabim/favoriler gibi sayfalar sekmeleri hash ile seçer
+  baglanti.addEventListener('click', (olay) => {
+    olay.preventDefault();
+    ana.focus();
+    ana.scrollIntoView({ block: 'start' });
+  });
+  document.body.prepend(baglanti);
 }
 
 // -----------------------------------------------------------------------------
@@ -170,22 +177,26 @@ function rozetYaz(sinif, sayi) {
   });
 }
 
+let sayacZamanlayici = null;
+
 /** Okunmamış mesaj ve bildirim sayılarını sunucudan okuyup rozetlere yazar. */
 export async function okunmamisSayilariniYenile() {
   try {
+    // Oturum bittiyse (401) sessizce vazgeç: arka plan yoklaması kullanıcıyı giriş sayfasına atmamalı
+    const sessiz = { girisYonlendirmesi: false };
     const [bildirimler, konusmalar] = await Promise.all([
-      apiGet('/api/notifications', { limit: 1 }),
-      apiGet('/api/conversations')
+      apiGet('/api/notifications', { limit: 1 }, sessiz),
+      apiGet('/api/conversations', {}, sessiz)
     ]);
     rozetYaz('bildirim-rozeti', bildirimler?.okunmamis_sayisi || 0);
     const liste = Array.isArray(konusmalar) ? konusmalar : (konusmalar?.kayitlar || []);
     rozetYaz('mesaj-rozeti', liste.reduce((t, k) => t + (k.okunmamis || 0), 0));
-  } catch {
-    // Rozetler isteğe bağlıdır; hata sayfayı bozmasın
+  } catch (hata) {
+    // Rozetler isteğe bağlıdır; hata sayfayı bozmasın. Oturum bittiyse yoklama durur.
+    if (hata?.durum === 401) clearInterval(sayacZamanlayici);
   }
 }
 
-let sayacZamanlayici = null;
 function okunmamisSayaclariniBaslat() {
   okunmamisSayilariniYenile();
   clearInterval(sayacZamanlayici);
