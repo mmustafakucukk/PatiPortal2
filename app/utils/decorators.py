@@ -1,24 +1,27 @@
 from functools import wraps
 from flask_login import current_user
+
+from app.sabitler import Rol
 from app.utils.responses import hata_yaniti
 
-# Rol sabitleri (Hazım models.py'yi tamamladığında buradaki değerler birebir eşitlenir)
-ROL_ADMIN = "admin"
-ROL_GOREVLI = "gorevli"
-ROL_KULLANICI = "ziyaretci"  # veya "kullanici"
+ROL_KULLANICI = Rol.KULLANICI.value
+ROL_MODERATOR = Rol.MODERATOR.value
+ROL_ADMIN = Rol.ADMIN.value
 
 
 def _aktif_oturum_kontrolu():
-    """Kullanıcının giriş yapmış ve hesabının aktif olduğunu doğrular."""
+    """Kullanıcının giriş yapmış, aktif ve askıya alınmamış olduğunu doğrular."""
     if not current_user.is_authenticated:
         return hata_yaniti("Bu işlem için giriş yapmanız gerekiyor.", 401)
-    if not getattr(current_user, "aktif", True):
+    if getattr(current_user, "askiya_alindi", False):
+        return hata_yaniti("Hesabınız askıya alınmıştır.", 403)
+    if not current_user.is_active:
         return hata_yaniti("Hesabınız pasif durumdadır.", 403)
     return None
 
 
 def giris_gerekli(f):
-    """Katman 2+: Giriş yapmış herhangi bir kullanıcı (kullanıcı, görevli, admin)."""
+    """Giriş yapmış, aktif herhangi bir kullanıcı."""
     @wraps(f)
     def sarici(*args, **kwargs):
         hata = _aktif_oturum_kontrolu()
@@ -28,64 +31,42 @@ def giris_gerekli(f):
     return sarici
 
 
-def gorevli_gerekli(f):
-    """Katman 3+: Barınak/klinik görevlisi veya sistem yöneticisi."""
+def dogrulanmis_kullanici(f):
+    """E-posta adresini doğrulamış, aktif kullanıcı (ilan açma, başvuru, mesajlaşma)."""
     @wraps(f)
     def sarici(*args, **kwargs):
         hata = _aktif_oturum_kontrolu()
         if hata:
             return hata
-        if getattr(current_user, "rol", None) not in (ROL_GOREVLI, ROL_ADMIN):
-            return hata_yaniti("Bu işlem sadece barınak görevlileri ve yöneticiler içindir.", 403)
+        if not getattr(current_user, "eposta_dogrulandi", False):
+            return hata_yaniti(
+                "Bu işlem için önce e-posta adresinizi doğrulamanız gerekiyor.", 403
+            )
+        return f(*args, **kwargs)
+    return sarici
+
+
+def moderator_gerekli(f):
+    """Moderatör veya sistem yöneticisi."""
+    @wraps(f)
+    def sarici(*args, **kwargs):
+        hata = _aktif_oturum_kontrolu()
+        if hata:
+            return hata
+        if not getattr(current_user, "moderator_mu", False):
+            return hata_yaniti("Bu işlem sadece moderatörler ve yöneticiler içindir.", 403)
         return f(*args, **kwargs)
     return sarici
 
 
 def admin_gerekli(f):
-    """Katman 4: Sadece sistem yöneticisi."""
+    """Sadece sistem yöneticisi."""
     @wraps(f)
     def sarici(*args, **kwargs):
         hata = _aktif_oturum_kontrolu()
         if hata:
             return hata
-        if getattr(current_user, "rol", None) != ROL_ADMIN:
+        if not getattr(current_user, "admin_mi", False):
             return hata_yaniti("Bu işlem sadece sistem yöneticileri içindir.", 403)
         return f(*args, **kwargs)
     return sarici
-
-
-def kurum_yetkisi_var_mi(kullanici, kurum_id):
-    """
-    16 tabloluk şemadaki 'Kurum Görevlileri' kontrolü:
-    - Admin her kurumda yetkilidir.
-    - Görevli sadece atandığı kurum(lar)da yetkilidir.
-    """
-    if getattr(kullanici, "rol", None) == ROL_ADMIN:
-        return True
-    if getattr(kullanici, "rol", None) != ROL_GOREVLI:
-        return False
-
-    # Hazım'ın models.py'de kuracağı ilişki adına göre (ör. yetkili_kurum_idleri) çalışır
-    yetkili_kurumlar = getattr(kullanici, "yetkili_kurum_idleri", [])
-    return kurum_id in yetkili_kurumlar
-
-
-def kurum_yetkili_gerekli(parametre_adi="kurum_id"):
-    """URL parametresindeki kurum_id için görevlinin o kuruma yetkili olduğunu doğrular."""
-    def dekorator(f):
-        @wraps(f)
-        def sarici(*args, **kwargs):
-            hata = _aktif_oturum_kontrolu()
-            if hata:
-                return hata
-
-            kurum_id = kwargs.get(parametre_adi)
-            if kurum_id is None:
-                return hata_yaniti("Kurum bilgisi eksik.", 400)
-
-            if not kurum_yetkisi_var_mi(current_user, kurum_id):
-                return hata_yaniti("Bu kurum üzerinde işlem yapma yetkiniz yok.", 403)
-
-            return f(*args, **kwargs)
-        return sarici
-    return dekorator

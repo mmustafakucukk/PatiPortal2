@@ -29,20 +29,13 @@ def create_app(ortam=None):
 
     @login_manager.user_loader
     def kullanici_yukle(user_id):
-        from sqlalchemy.orm import selectinload
-        from app.models import Kullanici, KurumGorevlisi
+        from app.models import Kullanici
 
         try:
             kid = int(user_id)
         except (TypeError, ValueError):
             return None
-        return db.session.get(
-            Kullanici,
-            kid,
-            options=[
-                selectinload(Kullanici.kurum_gorevleri).joinedload(KurumGorevlisi.kurum)
-            ],
-        )
+        return db.session.get(Kullanici, kid)
 
     # Yetkisiz isteklerde HTML yönlendirmesi yerine JSON 401 döndür
     @login_manager.unauthorized_handler
@@ -52,41 +45,53 @@ def create_app(ortam=None):
     # Global hata yakalayıcılar (HTML yerine her zaman JSON)
     _hata_yakalayicilari_kaydet(app)
 
-    # Blueprint'ler ilerleyen adımlarda buraya kaydedilecek
-    # Bölüm 3 (Abdulhafız): kimlik doğrulama, kullanıcı, kurum, başvuru, teslimat ve istatistik
+    from app.utils.hatalar import hata_yakalayicilarini_kaydet
     from app.routes.auth import auth_bp
     from app.routes.users import users_bp
-    from app.routes.institutions import institutions_bp
-    from app.routes.applications import applications_bp
-    from app.routes.adoptions import adoptions_bp
-    from app.routes.stats import stats_bp
-
-    for blueprint in (auth_bp, users_bp, institutions_bp, applications_bp, adoptions_bp, stats_bp):
-        app.register_blueprint(blueprint)
-
-    # Bölüm 4 (Samet): hayvanlar, fotoğraflar, aşılar, ihtiyaçlar, hayvan türleri
-    from app.utils.hatalar import hata_yakalayicilarini_kaydet
     from app.routes.animals import animals_bp
     from app.routes.photos import photos_bp, uploads_bp
     from app.routes.vaccinations import vaccinations_bp
-    from app.routes.needs import needs_bp
     from app.routes.species import species_bp
+    from app.routes.applications import applications_bp
+    from app.routes.adoptions import adoptions_bp
+    from app.routes.messages import messages_bp
+    from app.routes.notifications import notifications_bp
+    from app.routes.favorites import favorites_bp
+    from app.routes.moderation import moderation_bp
+    from app.routes.stats import stats_bp
+    from app.routes.audit_logs import audit_logs_bp
 
     hata_yakalayicilarini_kaydet(app)
-    for blueprint in (animals_bp, photos_bp, uploads_bp, vaccinations_bp, needs_bp, species_bp):
+    for blueprint in (
+        auth_bp,
+        users_bp,
+        animals_bp,
+        photos_bp,
+        uploads_bp,
+        vaccinations_bp,
+        species_bp,
+        applications_bp,
+        adoptions_bp,
+        messages_bp,
+        notifications_bp,
+        favorites_bp,
+        moderation_bp,
+        stats_bp,
+        audit_logs_bp,
+    ):
         app.register_blueprint(blueprint)
 
-    # Sağlık kontrolü (iskelet testi için)
+    # Sağlık kontrolü
     @app.get("/api/health")
     def saglik_kontrolu():
         return basarili_yanit({"durum": "calisiyor", "ortam": secili_ortam})
 
-    # Frontend sayfalarını (pages/ ve pages/panel/) sun
+    # Frontend sayfalarını sun
     @app.get("/")
     def anasayfa():
         if os.path.exists(os.path.join(pages_dizini, "index.html")):
             return send_from_directory(pages_dizini, "index.html")
-        return basarili_yanit({"mesaj": "PatiPortal API çalışıyor."})
+        return basarili_yanit({"mesaj": "PatiPortal 2 API çalışıyor."})
 
     @app.get("/<path:dosya_yolu>")
     def sayfa_sun(dosya_yolu):

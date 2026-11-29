@@ -1,5 +1,5 @@
 """
-Bölüm 4 şemalarının ortak parçaları.
+Şemaların ortak parçaları.
 
 - Sema: TemelSema'yı genişletir; metinlerin baş/son boşluklarını siler, boş metni null sayar.
 - Alan fabrikaları (metin, tam_sayi, ...): Türkçe hata mesajlarıyla hazır alanlar.
@@ -14,6 +14,7 @@ from datetime import date
 
 from marshmallow import ValidationError, fields, pre_load, validate
 
+from app.sabitler import SEHIRLER
 from app.schemas.base import TemelSema
 from app.utils.hatalar import DOGRULAMA_HATASI, ApiHatasi
 
@@ -75,7 +76,7 @@ def tam_sayi(zorunlu=False, en_az=None, en_fazla=None, varsayilan=None):
 
 
 def ondalik(zorunlu=False, buyuk=None, en_fazla=None):
-    """`buyuk`: değer bundan BÜYÜK olmalı (eşit olamaz). Miktarlar için buyuk=0."""
+    """`buyuk`: değer bundan BÜYÜK olmalı (eşit olamaz)."""
     return fields.Float(
         allow_nan=False,
         validate=_aralik(buyuk, en_fazla, en_az_dahil=False),
@@ -100,8 +101,16 @@ def secim(enum_sinifi, zorunlu=False, varsayilan=None):
     )
 
 
-def _gecmis_tarih(tarih):
-    if tarih > date.today():
+def sehir(zorunlu=False):
+    return fields.String(
+        validate=validate.OneOf(SEHIRLER, error="Geçerli bir il seçiniz."),
+        error_messages=_mesajlar("Metin olmalıdır."),
+        **_secenekler(zorunlu, None),
+    )
+
+
+def _gecmis_tarih(tarih_degeri):
+    if tarih_degeri > date.today():
         raise ValidationError("Gelecekteki bir tarih girilemez.")
 
 
@@ -110,6 +119,13 @@ def tarih(zorunlu=False, varsayilan=None, gelecek_olabilir=True):
         validate=[] if gelecek_olabilir else [_gecmis_tarih],
         error_messages=_mesajlar("Tarih YYYY-AA-GG biçiminde olmalıdır."),
         **_secenekler(zorunlu, varsayilan),
+    )
+
+
+def tarih_saat(zorunlu=False):
+    return fields.DateTime(
+        error_messages=_mesajlar("Tarih ve saat ISO biçiminde olmalıdır (YYYY-AA-GGTHH:DD)."),
+        **_secenekler(zorunlu, None),
     )
 
 
