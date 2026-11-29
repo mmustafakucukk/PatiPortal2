@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Favorilerim – PatiPortal</title>
+  <meta name="description" content="Favori ilanların ve kayıtlı aramaların.">
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Nunito:wght@800&display=swap">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<div id="ust-menu"></div>
+
+<main id="icerik" class="konteyner" style="padding-block:24px 56px">
+  <div class="sayfa-baslik">
+    <div>
+      <h1>Favorilerim</h1>
+      <p aria-live="polite" id="ozet"></p>
+    </div>
+  </div>
+
+  <div class="sekmeler" role="tablist" aria-label="Favori bölümleri" id="sekmeler">
+    <button class="sekme" role="tab" type="button" id="sekme-ilanlar" aria-controls="panel-ilanlar" data-sekme="ilanlar">Favori ilanlar</button>
+    <button class="sekme" role="tab" type="button" id="sekme-aramalar" aria-controls="panel-aramalar" data-sekme="aramalar">Kayıtlı aramalar</button>
+  </div>
+  <section class="sekme-paneli" role="tabpanel" id="panel-ilanlar" aria-labelledby="sekme-ilanlar" tabindex="0" hidden></section>
+  <section class="sekme-paneli" role="tabpanel" id="panel-aramalar" aria-labelledby="sekme-aramalar" tabindex="0" hidden></section>
+</main>
+
+<div id="alt-bilgi"></div>
+<script type="module" src="/static/js/sayfalar/favoriler.js"></script>
+</body>
+</html>

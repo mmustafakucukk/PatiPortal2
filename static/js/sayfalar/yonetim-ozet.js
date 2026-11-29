@@ -13,7 +13,8 @@ async function baslat() {
   const kullanici = await yonetimSayfasi('ozet');
   if (!kullanici) return;
   sayaclariYukle();
-  sonIslemler();
+  if (kullanici.rol === 'admin') sonIslemler();
+  else document.getElementById('son-islemler').closest('section').hidden = true;
 }
 
 function iskelet(kap, adet) {

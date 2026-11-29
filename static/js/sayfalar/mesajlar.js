@@ -15,6 +15,7 @@ import {
 } from '../ui.js';
 import { FOTOGRAF_YOK_KUCUK, kapakUrl } from '../kartlar.js';
 import { teslimKarti } from '../teslim.js';
+import { sikayetBaglantisi } from '../sikayet.js';
 
 const YOKLAMA_MS = 8000;
 const liste = document.getElementById('konusma-listesi');
@@ -121,7 +122,7 @@ async function sohbetiAc(id) {
     el('div', { class: 'sohbet-baslik' }, [
       geri,
       el('div', {}, [
-        el('h2', { text: konusma.karsi_taraf?.ad || 'Kullanıcı' }),
+        el('h2', {}, [el('a', { href: `/profil.html?id=${encodeURIComponent(konusma.karsi_taraf?.id)}`, text: konusma.karsi_taraf?.ad || 'Kullanıcı' })]),
         el('p', {}, [el('a', { href: `/hayvan.html?id=${encodeURIComponent(konusma.hayvan?.id)}`, text: konusma.hayvan?.ad || 'İlan' }), kapali ? ' · konuşma kapandı' : ''])
       ])
     ]),
@@ -194,7 +195,8 @@ function mesajOgesi(m, yenile) {
   return el('div', { class: ['balon', benim && 'balon-ben'] }, [
     m.metin,
     m.uyari_var && el('div', { class: 'balon-uyari', text: 'Bu mesajda telefon, IBAN veya ücret/kapora ifadesi var. Dikkatli ol.' }),
-    el('small', { text: sunucuZamaniYerel(m.tarih) })
+    el('small', { text: sunucuZamaniYerel(m.tarih) }),
+    !benim && sikayetBaglantisi('Bildir', { hedefTur: 'mesaj', hedefId: m.id, baslik: 'Mesajı bildir' })
   ]);
 }
 

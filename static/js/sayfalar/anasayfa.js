@@ -53,7 +53,7 @@ async function hayvanlariYukle() {
       kap.firstElementChild.style.gridColumn = '1 / -1';
       return;
     }
-    icerikDegistir(kap, sayfa.kayitlar.map((h) => hayvanKarti(h)));
+    icerikDegistir(kap, sayfa.kayitlar.map((h) => hayvanKarti(h, { favori: true })));
   } catch (hata) {
     hataGoster(kap, hataMetni(hata), hayvanlariYukle);
   }
@@ -66,7 +66,7 @@ async function acilIlanlariYukle() {
   try {
     const sayfa = sayfaliYanit(await apiGet('/api/animals', { acil: 'true', limit: 3 }));
     if (!sayfa.kayitlar.length) return;
-    icerikDegistir(kap, sayfa.kayitlar.map((h) => hayvanKarti(h)));
+    icerikDegistir(kap, sayfa.kayitlar.map((h) => hayvanKarti(h, { favori: true })));
     bolum.hidden = false;
   } catch {
     // Acil bölümü isteğe bağlıdır; hata sayfayı bozmasın

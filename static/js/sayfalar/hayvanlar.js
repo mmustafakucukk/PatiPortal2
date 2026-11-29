@@ -5,6 +5,7 @@
 import { el, icerikDegistir } from '../dom.js';
 import { apiGet, sayfaliYanit, hayvanTurleriniGetir } from '../api.js';
 import { SEHIRLER } from '../sehirler.js';
+import { aramaFiltresi, aramayiKaydet } from '../kayitli-arama.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
 import { yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, debounce, cekmeceAc, sayiFormatla } from '../ui.js';
 import { hayvanKarti, sayfalama } from '../kartlar.js';
@@ -156,6 +157,7 @@ async function baslat() {
   }, 300));
 
   document.getElementById('filtre-temizle').addEventListener('click', filtreleriTemizle);
+  document.getElementById('arama-kaydet').addEventListener('click', () => aramayiKaydet(aramaFiltresi(apiParametreleri())));
   document.getElementById('filtre-ac').addEventListener('click', filtreCekmecesiniAc);
 
   window.addEventListener('popstate', () => {
@@ -239,7 +241,7 @@ async function listele() {
       return;
     }
 
-    icerikDegistir(liste, sonuc.kayitlar.map((h) => hayvanKarti(h)));
+    icerikDegistir(liste, sonuc.kayitlar.map((h) => hayvanKarti(h, { favori: true })));
     icerikDegistir(sayfalamaKabi, sayfalama(sonuc.sayfa, sonuc.sayfa_sayisi, (yeniSayfa) => {
       durum.sayfa = yeniSayfa;
       urlyeYaz(true);

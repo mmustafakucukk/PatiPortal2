@@ -5038,3 +5038,31 @@ body:has(.panel-govde-genis) .ust-cubuk-kurum {
 .yildiz-secim span { display: inline-block; min-width: 40px; padding: 8px 0; text-align: center; border: 1px solid var(--kenarlik); border-radius: var(--r-kucuk); }
 .yildiz-secim input:checked + span { background: var(--renk-ana); border-color: var(--renk-ana); color: #fff; }
 .yildiz-secim input:focus-visible + span { outline: var(--odak-cizgi); }
+
+/* Faz 3: favori, profil, moderasyon */
+.hayvan-karti-kap { position: relative; }
+.favori-dugme {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--metin-ikincil);
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(30, 37, 35, 0.18);
+}
+.favori-dugme:hover { color: var(--acil); }
+.favori-dugme[aria-pressed="true"] { color: var(--acil); }
+.favori-dugme[aria-pressed="true"] svg { fill: currentColor; }
+.favori-dugme:focus-visible { outline: var(--odak-cizgi); }
+.favori-dugme-satir { position: static; width: auto; height: auto; padding: 10px 16px; border-radius: var(--r-kontrol); border: 1px solid var(--kenarlik); background: var(--kart); box-shadow: none; gap: 8px; display: inline-flex; }
+.profil-ust { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
+.profil-ust img { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; background: var(--yer-1); }
+.profil-ust h1 { margin: 0; font-size: 26px; }
+.liste-yalin { list-style: none; margin: 0; padding: 0; }

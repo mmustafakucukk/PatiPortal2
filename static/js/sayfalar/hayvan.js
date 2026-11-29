@@ -6,6 +6,8 @@ import { el, ikon, icerikDegistir, sayiParametresi } from '../dom.js';
 import { apiGet, apiPost, ApiHatasi } from '../api.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
 import { mevcutKullanici, girisAdresi } from '../auth.js';
+import { favoriDugmesi } from '../favori.js';
+import { sikayetBaglantisi } from '../sikayet.js';
 import {
   hataGoster, bosDurumGoster, hataMetni, toast, etiket, etiketRozeti, ayYil,
   belirtmeHali, tarihFormatla
@@ -86,6 +88,10 @@ function ciz(h, kullanici) {
         h.sahiplendirme_nedeni && [el('h2', { class: 'alt-baslik', text: 'Neden yuva arıyor?' }), el('p', { class: 'detay-metin', text: h.sahiplendirme_nedeni })],
         h.ev_ortami_notu && [el('h2', { class: 'alt-baslik', text: 'Nasıl bir yuva arıyor?' }), el('p', { class: 'detay-metin', text: h.ev_ortami_notu })],
         sahiplenmeKarti(h, kullanici),
+        el('div', { class: 'satir', style: { gap: '16px', flexWrap: 'wrap', margin: '12px 0' } }, [
+          favoriDugmesi(h.id, { ad: h.ad, satir: true }),
+          !(kullanici && h.sahip?.id === kullanici.id) && sikayetBaglantisi('Bu ilanı bildir', { hedefTur: 'ilan', hedefId: h.id, baslik: `${h.ad} ilanını bildir` })
+        ]),
         sahipKarti(h)
       ])
     ]),
@@ -212,7 +218,7 @@ function sahipKarti(h) {
       el('img', { class: 'kurum-karti-logo', src: k.profil_foto_url || FOTOGRAF_YOK_KUCUK, alt: '', width: '56', height: '56' }),
       el('div', {}, [
         el('p', { class: 'metin-ikincil metin-kucuk', style: { margin: 0 }, text: 'İlan sahibi' }),
-        el('h2', { class: 'kurum-karti-ad', id: 'sahip-baslik', text: k.ad }),
+        el('h2', { class: 'kurum-karti-ad', id: 'sahip-baslik' }, [el('a', { href: `/profil.html?id=${encodeURIComponent(k.id)}`, text: k.ad })]),
         k.eposta_dogrulandi && el('span', { class: 'rozet rozet-basari', text: 'E-postası doğrulanmış' })
       ])
     ]),

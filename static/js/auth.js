@@ -101,6 +101,17 @@ export async function dogrulanmisKullaniciGerekli() {
   return kullanici;
 }
 
+/** Moderatör (veya yönetici) olmayı gerektirir. */
+export async function moderatorGerekli() {
+  const kullanici = await girisGerekli();
+  if (!kullanici) return null;
+  if (!moderatorMu(kullanici)) {
+    yetkisizGoster('Bu sayfa yalnızca moderatörler ve yöneticiler içindir.');
+    return null;
+  }
+  return kullanici;
+}
+
 /** Sistem yöneticisi olmayı gerektirir. */
 export async function sistemYoneticisiGerekli() {
   const kullanici = await girisGerekli();

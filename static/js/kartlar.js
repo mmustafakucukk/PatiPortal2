@@ -4,6 +4,7 @@
 // =============================================================================
 import { el, ikon } from './dom.js';
 import { etiket, etiketRozeti, tarihFormatla, asiDurumu } from './ui.js';
+import { favoriDugmesi } from './favori.js';
 
 export const FOTOGRAF_YOK = '/static/img/fotograf-yok.svg';
 /** Küçük görseller (≤ 72px) için yazısız yer tutucu. */
@@ -36,13 +37,14 @@ export function asiRozeti(h, ekSinif = '') {
 
 /**
  * İlan kartı (bağlantı).
- *   hayvanKarti(h, { konumGoster: false, href: '/ilan-duzenle.html?id=3' })
+ *   hayvanKarti(h, { konumGoster: false, href: '/ilan-duzenle.html?id=3', favori: true })
+ * favori: true ise kartın köşesine kalp düğmesi konur (kart bir sarmalayıcı içinde döner).
  * Yayında olmayan ilanlarda durum rozeti gösterilir; acil ilanlarda "Acil" rozeti.
  */
-export function hayvanKarti(h, { konumGoster = true, kisir = true, href = null } = {}) {
+export function hayvanKarti(h, { konumGoster = true, kisir = true, href = null, favori = false } = {}) {
   const yayinda = !h.durum || h.durum === 'yayinda';
   const foto = kapakUrl(h);
-  return el('a', { class: ['hayvan-karti', !yayinda && 'hayvan-karti-soluk'], href: href || `/hayvan.html?id=${encodeURIComponent(h.id)}` }, [
+  const kart = el('a', { class: ['hayvan-karti', !yayinda && 'hayvan-karti-soluk'], href: href || `/hayvan.html?id=${encodeURIComponent(h.id)}` }, [
     el('div', { class: 'hayvan-karti-foto' }, [
       el('img', {
         src: foto || FOTOGRAF_YOK,
@@ -61,6 +63,8 @@ export function hayvanKarti(h, { konumGoster = true, kisir = true, href = null }
       konumGoster && konumMetni(h) && el('span', { class: 'hayvan-karti-kurum' }, [ikon('konum'), konumMetni(h)])
     ])
   ]);
+  if (!favori) return kart;
+  return el('div', { class: 'hayvan-karti-kap' }, [kart, favoriDugmesi(h.id, { ad: h.ad })]);
 }
 
 /**

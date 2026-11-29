@@ -32,6 +32,7 @@ function aktifBolum(yol = window.location.pathname) {
   const harita = {
     'hayvanlar.html': 'hayvanlar', 'hayvan.html': 'hayvanlar', 'basvuru.html': 'hayvanlar',
     'ilan-ver.html': 'ilan-ver', 'ilan-duzenle.html': 'ilanlarim', 'ilanlarim.html': 'ilanlarim',
+    'favoriler.html': 'favoriler', 'profil.html': 'hayvanlar',
     'hesabim.html': 'hesabim'
   };
   return harita[dosya] || null;
@@ -101,7 +102,9 @@ export async function ustMenuyuYerlestir({ kap = null } = {}) {
   // Kullanıcı durumu belli olana kadar ziyaretçi menüsü gösterilir
   const ciz = (kullanici) => {
     const linkler = [...GENEL_LINKLER];
-    if (kullanici) linkler.splice(2, 0, { anahtar: 'ilanlarim', metin: 'İlanlarım', href: '/ilanlarim.html' });
+    if (kullanici) {
+      linkler.splice(2, 0, { anahtar: 'ilanlarim', metin: 'İlanlarım', href: '/ilanlarim.html' }, { anahtar: 'favoriler', metin: 'Favoriler', href: '/favoriler.html' });
+    }
     if (moderatorMu(kullanici)) linkler.push({ anahtar: 'yonetim', metin: 'Yönetim', href: '/yonetim/index.html' });
 
     icerikDegistir(masaustuListe, linkler.map((l) => el('li', {}, [linkOlustur(l, aktif, 'ust-menu-link')])));
@@ -227,21 +230,23 @@ export function altBilgiyiYerlestir(kap = null) {
 // -----------------------------------------------------------------------------
 const YONETIM_LINKLERI = [
   { anahtar: 'ozet', metin: 'Özet', ikon: 'grafik', href: '/yonetim/index.html' },
-  { anahtar: 'kullanicilar', metin: 'Kullanıcılar', ikon: 'kullanicilar', href: '/yonetim/kullanicilar.html' },
-  { anahtar: 'hayvan-turleri', metin: 'Hayvan türleri', ikon: 'pati', href: '/yonetim/hayvan-turleri.html' },
-  { anahtar: 'asi-turleri', metin: 'Aşı türleri', ikon: 'asi', href: '/yonetim/asi-turleri.html' },
-  { anahtar: 'islem-kayitlari', metin: 'İşlem kayıtları', ikon: 'liste', href: '/yonetim/islem-kayitlari.html' }
+  { anahtar: 'ilan-kuyrugu', metin: 'İlan onayı', ikon: 'onay', href: '/yonetim/ilan-kuyrugu.html' },
+  { anahtar: 'sikayetler', metin: 'Şikayetler', ikon: 'uyari', href: '/yonetim/sikayetler.html' },
+  { anahtar: 'kullanicilar', metin: 'Kullanıcılar', ikon: 'kullanicilar', href: '/yonetim/kullanicilar.html', admin: true },
+  { anahtar: 'hayvan-turleri', metin: 'Hayvan türleri', ikon: 'pati', href: '/yonetim/hayvan-turleri.html', admin: true },
+  { anahtar: 'asi-turleri', metin: 'Aşı türleri', ikon: 'asi', href: '/yonetim/asi-turleri.html', admin: true },
+  { anahtar: 'islem-kayitlari', metin: 'İşlem kayıtları', ikon: 'liste', href: '/yonetim/islem-kayitlari.html', admin: true }
 ];
 
 /**
  * Yönetim menüsü: masaüstünde sol menü, mobilde üstte yatay kaydırmalı sekmeler.
  *   yonetimMenusunuYerlestir('kullanicilar')   → #yonetim-menu kabına
  */
-export function yonetimMenusunuYerlestir(aktif = 'ozet', kap = null) {
+export function yonetimMenusunuYerlestir(aktif = 'ozet', kap = null, kullanici = null) {
   const hedef = kap || document.getElementById('yonetim-menu');
   if (!hedef) return null;
   const nav = el('nav', { class: 'yonetim-menu', 'aria-label': 'Yönetim menüsü' }, [
-    el('ul', {}, YONETIM_LINKLERI.map((l) => el('li', {}, [
+    el('ul', {}, YONETIM_LINKLERI.filter((l) => !l.admin || !kullanici || kullanici.rol === 'admin').map((l) => el('li', {}, [
       el('a', { href: l.href, 'aria-current': l.anahtar === aktif ? 'page' : null }, [ikon(l.ikon), l.metin])
     ])))
   ]);

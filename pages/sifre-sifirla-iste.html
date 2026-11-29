@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Şifremi unuttum – PatiPortal</title>
+  <meta name="description" content="E-posta adresine şifre sıfırlama bağlantısı gönder.">
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Nunito:wght@800&display=swap">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<div id="ust-menu"></div>
+
+<main id="icerik" class="dar-sayfa">
+  <div class="kart" id="kap">
+    <h1>Şifremi unuttum</h1>
+    <p class="sayfa-giris">Hesabının e-posta adresini yaz, şifreni sıfırlaman için bir bağlantı gönderelim.</p>
+    <form id="form" novalidate>
+      <div class="form-alan">
+        <label for="email">E-posta</label>
+        <input id="email" name="email" type="email" autocomplete="email" inputmode="email" required>
+      </div>
+      <button class="btn btn-ana btn-blok" type="submit">Bağlantı gönder</button>
+    </form>
+    <div id="sonuc" aria-live="polite"></div>
+    <p class="form-alt-baglanti"><a href="/giris.html">Girişe dön</a></p>
+  </div>
+</main>
+
+<div id="alt-bilgi"></div>
+<script type="module" src="/static/js/sayfalar/sifre-sifirla-iste.js"></script>
+</body>
+</html>
