@@ -1737,10 +1737,24 @@ input[readonly] {
   right: 6px;
   width: 32px;
   height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
   border-radius: 50%;
   border-color: transparent;
   background: rgba(30, 37, 35, 0.6);
   color: #fff;
+}
+
+/* Düzenlemede mevcut fotoğrafı kapak yapma düğmesi: görselin sol altında */
+.foto-onizleme .kapak-yap {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  min-height: 0;
+  padding: 3px 10px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.95);
 }
 
 .foto-onizleme .btn-ikon::after {

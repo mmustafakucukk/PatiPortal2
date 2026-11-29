@@ -474,7 +474,7 @@ function fotolariCiz(kap, hayvan) {
       }
     }, [ikon('kapat', 'ikon-kucuk')]),
     !f.kapak_mi && el('button', {
-      class: 'btn btn-cerceve btn-kucuk', type: 'button', text: 'Kapak yap',
+      class: 'btn btn-cerceve kapak-yap', type: 'button', text: 'Kapak yap',
       onClick: async () => {
         try {
           await apiPut(`/api/photos/${f.id}/kapak`);
