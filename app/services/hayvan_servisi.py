@@ -5,6 +5,7 @@
 import calendar
 from datetime import date, timedelta
 
+from flask import current_app
 from flask_login import current_user
 from sqlalchemy import exists, func, not_, or_
 from sqlalchemy.orm import joinedload, selectinload
@@ -75,8 +76,9 @@ def ay_once(tarih_degeri, ay):
 
 
 def _guvenilir_kullanici_mi(kullanici):
-    """Moderatör/admin veya en az 1 tamamlanmış sahiplendirmesi olan kullanıcı doğrudan yayınlar."""
-    if kullanici.moderator_mu:
+    """Moderatör/admin veya en az 1 tamamlanmış sahiplendirmesi olan kullanıcı doğrudan yayınlar.
+    ILAN_ONAYI_ATLA açıksa herkesin ilanı doğrudan yayına çıkar."""
+    if current_app.config.get("ILAN_ONAYI_ATLA") or kullanici.moderator_mu:
         return True
     return bool(
         db.session.scalar(
