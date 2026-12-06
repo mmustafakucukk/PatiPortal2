@@ -3,6 +3,7 @@
 // =============================================================================
 import { apiPost, ApiHatasi } from '../api.js';
 import { SEHIRLER } from '../sehirler.js';
+import { sifreHatasi, harfVarMi, rakamVarMi } from '../sifre.js';
 import { el } from '../dom.js';
 import { mevcutKullanici, girisSonrasiAdres, oturumOnbelleginiTemizle } from '../auth.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
@@ -25,12 +26,16 @@ mevcutKullanici().then((kullanici) => {
 
 // Canlı şifre kontrolü
 const uzunlukKurali = document.querySelector('[data-kural="uzunluk"]');
+const harfRakamKurali = document.querySelector('[data-kural="harf-rakam"]');
 const eslesmeKurali = document.querySelector('[data-kural="eslesme"]');
 function kurallariGuncelle() {
   const sifre = form.elements.sifre.value;
   const tekrar = form.elements.sifre_tekrar.value;
   uzunlukKurali.classList.toggle('tamam', sifre.length >= SIFRE_MIN);
   uzunlukKurali.textContent = sifre.length >= SIFRE_MIN ? 'En az 8 karakter: tamam' : `En az 8 karakter (${sifre.length}/8)`;
+  const harfRakamTamam = harfVarMi(sifre) && rakamVarMi(sifre);
+  harfRakamKurali.classList.toggle('tamam', harfRakamTamam);
+  harfRakamKurali.textContent = harfRakamTamam ? 'En az bir harf ve bir rakam: tamam' : 'En az bir harf ve bir rakam';
   const eslesiyor = tekrar.length > 0 && sifre === tekrar;
   eslesmeKurali.classList.toggle('tamam', eslesiyor);
   eslesmeKurali.textContent = eslesiyor ? 'Şifreler aynı' : 'Şifreler aynı olmalı';
@@ -45,7 +50,8 @@ function istemciDogrulama(v) {
   if (!epostaGecerliMi(v.email)) hatalar.email = 'Geçerli bir e-posta adresi girin.';
   if (v.telefon && !telefonGecerliMi(v.telefon)) hatalar.telefon = 'Geçerli bir cep telefonu girin (ör. 0555 123 45 67).';
   if (!v.sehir) hatalar.sehir = 'Şehrini seç.';
-  if (v.sifre.length < SIFRE_MIN) hatalar.sifre = 'Şifre en az 8 karakter olmalı.';
+  const sifreHata = sifreHatasi(v.sifre);
+  if (sifreHata) hatalar.sifre = sifreHata;
   if (v.sifre !== v.sifre_tekrar) hatalar.sifre_tekrar = 'Şifreler aynı değil.';
   if (!v.kvkk_onay) hatalar.kvkk_onay = 'Devam etmek için KVKK metnini onaylamalısın.';
   if (!v.sartlar_onay) hatalar.sartlar_onay = 'Devam etmek için kullanım şartlarını kabul etmelisin.';

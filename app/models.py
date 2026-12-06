@@ -41,6 +41,7 @@ Kurallar:
 - İlan (hayvan) başvurusu, konuşması veya sahiplendirme kaydı varsa silinmez, kapatılır.
 """
 
+import hashlib
 import json
 import sqlite3
 from datetime import date, datetime, timezone
@@ -181,6 +182,13 @@ class Kullanici(UserMixin, db.Model):
 
     def sifre_dogru_mu(self, sifre):
         return check_password_hash(self.sifre_hash, sifre)
+
+    def oturum_imzasi(self):
+        """Şifreye bağlı kısa imza: şifre değişince eski oturumlar geçersiz olur."""
+        return hashlib.sha256(self.sifre_hash.encode("utf-8")).hexdigest()[:16]
+
+    def get_id(self):  # Flask-Login oturum kimliği: "<id>.<imza>"
+        return f"{self.id}.{self.oturum_imzasi()}"
 
     # -- gösterim
     @property

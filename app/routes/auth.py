@@ -14,6 +14,7 @@ GET  /api/auth/csrf-token              Herkes        X-CSRFToken değeri
 """
 
 from flask import Blueprint, current_app, request
+from flask_login import current_user
 from flask_wtf.csrf import generate_csrf
 
 from app.extensions import limiter
@@ -65,6 +66,14 @@ def cikis_yap():
 def profilim():
     kullanici = kullanici_servisi.profil_getir()
     return basarili_yanit(kullanici.to_dict(iletisim=True))
+
+
+@auth_bp.get("/oturum")
+def oturum_durumu():
+    """Oturum yoksa 401 yerine `veri: null` döner (tarayıcı konsolu hata gürültüsü olmasın)."""
+    if not current_user.is_authenticated:
+        return basarili_yanit(None)
+    return profilim()
 
 
 @auth_bp.put("/password")

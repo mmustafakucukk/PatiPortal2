@@ -6,7 +6,7 @@ from app.schemas.ortak import Sema, mantiksal, metin, secim, sehir, tam_sayi
 
 
 class ProfilGuncelleSemasi(Sema):
-    ad_soyad = metin(100, en_az=2)
+    ad_soyad = metin(100, en_az=2, null_olabilir=False)
     telefon = fields.String(
         allow_none=True,
         validate=telefon_dogrula,

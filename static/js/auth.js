@@ -16,7 +16,7 @@ let sonKullanici = null;
  */
 export function mevcutKullanici({ yenile = false } = {}) {
   if (!kullaniciSozu || yenile) {
-    kullaniciSozu = apiGet('/api/auth/me')
+    kullaniciSozu = apiGet('/api/auth/oturum')
       .then((kullanici) => {
         sonKullanici = kullanici || null;
         return sonKullanici;

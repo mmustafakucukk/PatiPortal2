@@ -1,12 +1,51 @@
+import hmac
 import os
-from flask import Flask, abort, send_from_directory
-from config import CONFIG_MAP
+from flask import Flask, abort, request, send_from_directory
+from werkzeug.routing import IntegerConverter
+from config import CONFIG_MAP, canli_ayarlari_dogrula
 from app.extensions import db, migrate, login_manager, limiter, csrf
 from app.utils.responses import basarili_yanit, hata_yaniti
 
 
+class GuvenliInt(IntegerConverter):
+    """Yoldaki sayıları veritabanı tam sayı sınırıyla kısıtlar (aşırı büyük sayı → 404, 500 değil)."""
+
+    def __init__(self, map, fixed_digits=0, min=None, max=9223372036854775807, signed=False):
+        super().__init__(map, fixed_digits=fixed_digits, min=min, max=max, signed=signed)
+
+
+def _guvenlik_basliklari(app):
+    csp = "; ".join([
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com",
+        "img-src 'self' data: blob:",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ])
+
+    @app.after_request
+    def basliklari_ekle(yanit):
+        yanit.headers.setdefault("Content-Security-Policy", csp)
+        yanit.headers.setdefault("X-Content-Type-Options", "nosniff")
+        yanit.headers.setdefault("X-Frame-Options", "DENY")
+        yanit.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        yanit.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        yanit.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        if app.config.get("SESSION_COOKIE_SECURE"):
+            yanit.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        if request.path.startswith("/api/"):
+            yanit.headers.setdefault("Cache-Control", "no-store")
+        return yanit
+
+
 def create_app(ortam=None):
-    secili_ortam = ortam or os.getenv("FLASK_ENV", "development")
+    ortam_belirtildi = ortam or os.getenv("FLASK_ENV")
+    secili_ortam = ortam_belirtildi or "development"
 
     proje_koku = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     static_dizini = os.path.join(proje_koku, "static")
@@ -19,6 +58,13 @@ def create_app(ortam=None):
     )
     app.json.ensure_ascii = False
     app.config.from_object(CONFIG_MAP.get(secili_ortam, CONFIG_MAP["development"]))
+    if secili_ortam == "production":
+        canli_ayarlari_dogrula(app.config)
+    elif not ortam_belirtildi:
+        app.logger.warning("FLASK_ENV tanımlı değil; geliştirme modunda çalışılıyor. Canlıda FLASK_ENV=production kullanın.")
+
+    app.url_map.converters["int"] = GuvenliInt
+    _guvenlik_basliklari(app)
 
     # Eklentileri uygulamaya bağla
     db.init_app(app)
@@ -31,11 +77,18 @@ def create_app(ortam=None):
     def kullanici_yukle(user_id):
         from app.models import Kullanici
 
+        kimlik, _, imza = str(user_id).partition(".")
         try:
-            kid = int(user_id)
+            kid = int(kimlik)
         except (TypeError, ValueError):
             return None
-        return db.session.get(Kullanici, kid)
+        kullanici = db.session.get(Kullanici, kid)
+        if kullanici is None:
+            return None
+        if imza:
+            return kullanici if hmac.compare_digest(imza, kullanici.oturum_imzasi()) else None
+        # İmzasız kimlik yalnızca testlerde (oturumu elle kuran yardımcılar) kabul edilir.
+        return kullanici if app.testing else None
 
     # Yetkisiz isteklerde HTML yönlendirmesi yerine JSON 401 döndür
     @login_manager.unauthorized_handler
@@ -135,6 +188,14 @@ def _hata_yakalayicilari_kaydet(app):
     @app.errorhandler(429)
     def too_many_requests(err):
         return hata_yaniti("Çok fazla istek gönderildi. Lütfen biraz bekleyin.", 429)
+
+    @app.errorhandler(OverflowError)
+    def cok_buyuk_sayi(err):
+        return hata_yaniti("Gönderilen sayı izin verilen aralığın dışında.", 400)
+
+    @app.errorhandler(RecursionError)
+    def cok_derin_veri(err):
+        return hata_yaniti("Gönderilen veri çok karmaşık.", 400)
 
     @app.errorhandler(500)
     def internal_error(err):
