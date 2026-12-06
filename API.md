@@ -146,8 +146,9 @@ Kurumsuz, tamamen kullanıcıdan kullanıcıya hayvan sahiplendirme platformunun
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/conversations` | Doğrulanmış kull. | İlan için konuşma başlatır veya mevcut konuşmayı döner: `{"animal_id": 5}`. |
 | `GET` | `/api/conversations` | Giriş yapmış | Kullanıcının konuşmaları (`karsi_taraf`, `okunmamis`, `son_mesaj_tarihi`, `kapanma_tarihi`). |
-| `GET` | `/api/conversations/<id>/messages` | Katılımcı | Konuşma mesajlarını sayfalı listeler (`?sayfa`, `?limit`). |
+| `GET` | `/api/conversations/<id>/messages` | Katılımcı | Konuşma mesajlarını sayfalı listeler (`?sayfa`, `?limit`). `?sonra_id=N` verilirse yalnızca N'den yeni mesajları, buluşma durumlarını (`bulusmalar`) ve karşı tarafın yazıp yazmadığını (`karsi_yaziyor`) döner (arayüzün akıllı yoklaması). |
 | `POST` | `/api/conversations/<id>/messages` | Doğrulanmış kat. | Mesaj gönderir (20/dk, ≤1000 karakter): `{"metin": "..."}`. IBAN/telefon/e-posta/kapora/ücret kalıbı tespit edilirse `uyari_var: true` işaretlenir. |
+| `POST` | `/api/conversations/<id>/yaziyor` | Katılımcı | "Yazıyor…" bildirir (40/dk). Bilgi 5 saniye geçerlidir, veritabanına yazılmaz; mesaj gönderilince kapanır. Kapalı konuşmada ve engel varsa yok sayılır. |
 | `PUT` | `/api/conversations/<id>/okundu` | Katılımcı | Karşı tarafın mesajlarını okundu yapar. |
 | `POST` | `/api/conversations/<id>/bulusma` | Doğrulanmış kat. | Buluşma önerisi kartı oluşturur: `tarih_saat`* (gelecek ISO tarih-saat), `yer`*, `not_metni`. |
 | `PUT` | `/api/bulusmalar/<id>/kabul` | Karşı taraf | Öneriyi `kabul_edildi` yapar. |

@@ -205,7 +205,14 @@ def benim_ilanlarim(filtre):
     sorgu = db.select(Hayvan).where(Hayvan.sahip_id == current_user.id)
     if filtre.get("durum"):
         sorgu = sorgu.where(Hayvan.durum == IlanDurumu(filtre["durum"]))
-    sorgu = sorgu.order_by(Hayvan.olusturma_tarihi.desc(), Hayvan.id.desc())
+    elif filtre.get("aktif"):
+        sorgu = sorgu.where(Hayvan.durum != IlanDurumu.SAHIPLENDIRILDI)
+    # Yuvasını bulan ilanlar listenin en sonunda durur
+    sorgu = sorgu.order_by(
+        db.case((Hayvan.durum == IlanDurumu.SAHIPLENDIRILDI, 1), else_=0),
+        Hayvan.olusturma_tarihi.desc(),
+        Hayvan.id.desc(),
+    )
     hayvanlar, sayfalama = sayfala(sorgu, filtre["sayfa"], filtre["limit"], YUKLEME_SECENEKLERI)
     return {
         "kayitlar": hayvanlari_sozluge_cevir(hayvanlar, sahip_gorunumu=True),

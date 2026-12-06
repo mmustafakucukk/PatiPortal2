@@ -19,6 +19,7 @@ from app.sabitler import (
     Islem,
     MesajTuru,
 )
+from app.services import yazma_durumu
 from app.services.bildirim_servisi import bildirim_olustur
 from app.services.ortak import bul_veya_404, logla, sayfala
 from app.services.sahiplik_yetkisi import engelleme_kontrol
@@ -144,6 +145,48 @@ def mesajlari_listele(konusma_id, sayfa=1, limit=30):
     return {"kayitlar": [m.to_dict() for m in kayitlar], "sayfalama": sayfalama}
 
 
+YENI_MESAJ_LIMITI = 100
+
+
+def yeni_mesajlar(konusma_id, sonra_id):
+    """
+    Akıllı yoklama: `sonra_id`'den sonraki mesajları döner (çoğu zaman boş liste, çok ucuz).
+    `bulusmalar`: konuşmadaki buluşma önerilerinin güncel durumu; arayüz bir kartın
+    durumu (kabul/ret/iptal) değiştiyse sohbeti yeniden çizer.
+    """
+    konusma = _konusma_getir_ve_kontrol(konusma_id)
+    karsi_taraf = konusma.karsi_taraf(current_user.id)
+    mesajlar = db.session.scalars(
+        db.select(Mesaj)
+        .where(Mesaj.konusma_id == konusma_id, Mesaj.id > sonra_id)
+        .order_by(Mesaj.id.asc())
+        .limit(YENI_MESAJ_LIMITI)
+        .options(selectinload(Mesaj.bulusma))
+    ).all()
+    bulusma_durumlari = db.session.execute(
+        db.select(BulusmaOnerisi.id, BulusmaOnerisi.durum).where(BulusmaOnerisi.konusma_id == konusma_id)
+    ).all()
+    return {
+        "kayitlar": [m.to_dict() for m in mesajlar],
+        "son_id": mesajlar[-1].id if mesajlar else sonra_id,
+        "devami_var": len(mesajlar) == YENI_MESAJ_LIMITI,
+        "karsi_yaziyor": yazma_durumu.yaziyor_mu(konusma_id, karsi_taraf.id),
+        "bulusmalar": {str(bid): getattr(durum, "value", durum) for bid, durum in bulusma_durumlari},
+    }
+
+
+def yazma_bildir(konusma_id):
+    """Kullanıcı bu konuşmada şu an yazıyor. Kapalı konuşmada veya engel varsa sessizce yok sayılır."""
+    konusma = _konusma_getir_ve_kontrol(konusma_id)
+    if konusma.kapanma_tarihi is not None:
+        return
+    try:
+        engelleme_kontrol(konusma.karsi_taraf(current_user.id).id, "Bu kullanıcıya mesaj gönderemezsiniz.")
+    except ApiHatasi:
+        return
+    yazma_durumu.isaretle(konusma.id, current_user.id)
+
+
 def mesaj_gonder(konusma_id, metin):
     konusma = _konusma_getir_ve_kontrol(konusma_id)
     if konusma.kapanma_tarihi is not None:
@@ -174,6 +217,7 @@ def mesaj_gonder(konusma_id, metin):
         konusma.id,
     )
     db.session.commit()
+    yazma_durumu.temizle(konusma.id, current_user.id)  # mesaj gitti: "yazıyor" göstergesi kapanır
     return mesaj
 
 

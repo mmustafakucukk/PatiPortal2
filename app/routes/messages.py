@@ -3,8 +3,9 @@ Uygulama içi mesajlaşma ve buluşma önerileri – PatiPortal 2
 
 POST /api/conversations                    Doğrulanmış kull.  İlan için konuşma başlatır (veya mevcut olanı döner)
 GET  /api/conversations                    Giriş yapmış       Kullanıcının konuşmaları (okunmamış sayısı dahil)
-GET  /api/conversations/<id>/messages      Katılımcı          Konuşma mesajları (sayfalı)
+GET  /api/conversations/<id>/messages      Katılımcı          Konuşma mesajları (sayfalı); ?sonra_id=N → yalnızca N'den yeni mesajlar
 POST /api/conversations/<id>/messages      Doğrulanmış kat.   Mesaj gönderir (dakikada en fazla 20)
+POST /api/conversations/<id>/yaziyor       Katılımcı          "Yazıyor…" bildirir (yoklama yanıtında karsi_yaziyor olarak görünür)
 PUT  /api/conversations/<id>/okundu        Katılımcı          Karşı tarafın mesajlarını okundu işaretler
 POST /api/conversations/<id>/bulusma       Doğrulanmış kat.   Buluşma önerisi kartı gönderir
 PUT  /api/bulusmalar/<id>/kabul            Karşı taraf        Buluşma önerisini kabul eder
@@ -21,6 +22,7 @@ from app.schemas.communication import (
     KonusmaBaslatSemasi,
     MesajGonderSemasi,
     SayfalamaSemasi,
+    YeniMesajSemasi,
 )
 from app.schemas.ortak import dogrula, sorgu_parametreleri
 from app.services import mesaj_servisi
@@ -47,6 +49,9 @@ def konusmalarim():
 @messages_bp.get("/conversations/<int:konusma_id>/messages")
 @giris_gerekli
 def mesajlari_listele(konusma_id):
+    if "sonra_id" in request.args:  # akıllı yoklama: yalnızca yeni mesajlar
+        yeni = dogrula(YeniMesajSemasi, sorgu_parametreleri(request.args))
+        return basarili_yanit(mesaj_servisi.yeni_mesajlar(konusma_id, yeni["sonra_id"]))
     sayfalama = dogrula(SayfalamaSemasi, sorgu_parametreleri(request.args))
     return basarili_yanit(
         mesaj_servisi.mesajlari_listele(konusma_id, sayfalama["sayfa"], sayfalama["limit"])
@@ -60,6 +65,14 @@ def mesaj_gonder(konusma_id):
     veri = dogrula(MesajGonderSemasi, request.get_json(silent=True))
     mesaj = mesaj_servisi.mesaj_gonder(konusma_id, veri["metin"])
     return basarili_yanit(mesaj.to_dict(), 201)
+
+
+@messages_bp.post("/conversations/<int:konusma_id>/yaziyor")
+@giris_gerekli
+@limiter.limit("40 per minute")
+def yaziyor(konusma_id):
+    mesaj_servisi.yazma_bildir(konusma_id)
+    return basarili_yanit({"mesaj": "Tamam."})
 
 
 @messages_bp.put("/conversations/<int:konusma_id>/okundu")

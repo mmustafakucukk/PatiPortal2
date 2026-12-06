@@ -3962,6 +3962,14 @@ input[readonly] {
 
 .sohbet-form textarea { flex: 1; min-height: 44px; max-height: 140px; resize: vertical; }
 
+.sohbet-yaziyor { padding: 4px 16px 8px; font-size: 13px; color: var(--metin-ikincil); display: flex; align-items: center; gap: 6px; }
+.sohbet-yaziyor[hidden] { display: none; }
+.yaziyor-noktalar { display: inline-flex; gap: 3px; align-items: center; }
+.yaziyor-noktalar span { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .35; animation: yaziyor-nokta 1.2s infinite ease-in-out; }
+.yaziyor-noktalar span:nth-child(2) { animation-delay: .2s; }
+.yaziyor-noktalar span:nth-child(3) { animation-delay: .4s; }
+@keyframes yaziyor-nokta { 0%, 80%, 100% { opacity: .35; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .yaziyor-noktalar span { animation: none; opacity: .7; } }
 .sohbet-guvenlik { padding: 8px 16px; font-size: 12px; color: var(--metin-ikincil); background: var(--bilgi-zemin); }
 
 .bildirim-listesi { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -4043,3 +4051,7 @@ input[readonly] {
 
 .liste-yalin { list-style: none; margin: 0; padding: 0; }
 
+
+/* İlanlarım: yuvasını bulan ilanlar biraz soluk görünür (üzerine gelince canlanır) */
+.ilan-sahiplendirildi { opacity: .7; transition: opacity .15s; }
+.ilan-sahiplendirildi:hover, .ilan-sahiplendirildi:focus-within { opacity: 1; }
