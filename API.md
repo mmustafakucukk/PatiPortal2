@@ -28,7 +28,7 @@ Kurumsuz, tamamen kullanıcıdan kullanıcıya hayvan sahiplendirme platformunun
 | Kod | Anlamı |
 | :--- | :--- |
 | `200` / `201` | Başarılı işlem / Yeni kayıt oluşturuldu |
-| `400` | Geçersiz istek, CSRF hatası veya doğrulama hatası (`alanlar` dolu döner) |
+| `400` | Geçersiz istek, CSRF hatası veya doğrulama hatası (`alanlar` dolu döner). Sınır dışı sayılar (ör. 2³¹'den büyük `id`/`sayfa`) da `400`; yolda ise `404` döner. |
 | `401` | Oturum açılmamış |
 | `403` | Yetki yetersiz, e-posta doğrulanmamış, hesap askıda/pasif, kara liste veya engelleme |
 | `404` | Kaynak bulunamadı |
@@ -51,14 +51,15 @@ Kurumsuz, tamamen kullanıcıdan kullanıcıya hayvan sahiplendirme platformunun
 
 | Metot | Endpoint | Yetki | Açıklama |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/auth/register` | Herkes | Kayıt olur ve otomatik oturum açar (10/dk). `ad_soyad`*, `email`*, `sifre`* (≥8), `kvkk_onay: true`*, `sartlar_onay: true`*; opsiyonel `telefon`, `sehir` (81 il), `ilce`. Kara listedeki e-posta `403`, mevcut e-posta `409`. Geliştirme/test ortamında yanıtta `dogrulama_tokeni` döner. |
+| `POST` | `/api/auth/register` | Herkes | Kayıt olur ve otomatik oturum açar (10/dk). `ad_soyad`*, `email`*, `sifre`* (8–128 karakter, en az bir harf ve bir rakam, yaygın şifreler reddedilir), `kvkk_onay: true`*, `sartlar_onay: true`*; opsiyonel `telefon`, `sehir` (81 il), `ilce`. Kara listedeki e-posta `403`, mevcut e-posta `409`. Doğrulama bağlantısı e-posta ile gönderilir (SMTP ayarları `.env.example` içinde); geliştirme/test ortamında yanıtta ayrıca `dogrulama_tokeni` döner. |
 | `POST` | `/api/auth/login` | Herkes | Giriş yapar (5/dk): `email`*, `sifre`*. Askıdaki/pasif hesap `403`. |
 | `POST` | `/api/auth/logout` | Giriş yapmış | Oturumu kapatır. |
 | `GET` | `/api/auth/me` | Giriş yapmış | Aktif kullanıcının profili (`telefon` ve `deneyimler` dahil). |
-| `PUT` | `/api/auth/password` | Giriş yapmış | Şifre değiştirir: `mevcut_sifre`*, `yeni_sifre`*. |
+| `GET` | `/api/auth/oturum` | Herkes | Oturum varsa `/api/auth/me` ile aynı profili, yoksa `401` yerine `veri: null` döner (arayüzün oturum kontrolü için). |
+| `PUT` | `/api/auth/password` | Giriş yapmış | Şifre değiştirir: `mevcut_sifre`*, `yeni_sifre`* (kayıttaki kurallar; mevcut şifreyle aynı olamaz). Diğer cihazlardaki oturumlar kapanır, bu oturum açık kalır. |
 | `POST` | `/api/auth/eposta-dogrula` | Herkes | Tek kullanımlık token ile e-postayı doğrular: `{"token": "..."}`. |
-| `POST` | `/api/auth/eposta-dogrula-gonder` | Giriş yapmış | Yeni doğrulama token'ı üretir (3/dk). |
-| `POST` | `/api/auth/sifre-sifirla-iste` | Herkes | Şifre sıfırlama token'ı üretir (5/dk): `{"email": "..."}`. |
+| `POST` | `/api/auth/eposta-dogrula-gonder` | Giriş yapmış | Yeni doğrulama bağlantısı gönderir (3/dk). |
+| `POST` | `/api/auth/sifre-sifirla-iste` | Herkes | Şifre sıfırlama bağlantısını e-posta ile gönderir (5/dk): `{"email": "..."}`. E-posta kayıtlı olsun olmasın aynı yanıt döner. |
 | `POST` | `/api/auth/sifre-sifirla` | Herkes | Token ile yeni şifre belirler (5/dk): `{"token": "...", "yeni_sifre": "..."}`. |
 | `GET` | `/api/auth/csrf-token` | Herkes | `X-CSRFToken` başlığı için `{"csrf_token": "..."}` döner. |
 
@@ -177,7 +178,7 @@ Kurumsuz, tamamen kullanıcıdan kullanıcıya hayvan sahiplendirme platformunun
 | `PUT` | `/api/notifications/hepsi-okundu` | Giriş yapmış | Tüm bildirimleri okundu işaretler. |
 | `POST` / `DELETE` | `/api/animals/<id>/favori` | Giriş yapmış | İlanı favorilere ekler veya çıkarır. |
 | `GET` | `/api/favoriler` | Giriş yapmış | Kullanıcının favori ilanları. |
-| `GET` / `POST` / `DELETE` | `/api/kayitli-aramalar` (`/<id>`) | Giriş yapmış | Kayıtlı arama listeler, ekler (en fazla 15: `ad`, `filtre`, `bildirim_istiyor`) veya siler. |
+| `GET` / `POST` / `DELETE` | `/api/kayitli-aramalar` (`/<id>`) | Giriş yapmış | Kayıtlı arama listeler, ekler (en fazla 15: `ad`, `filtre` (en çok 20 anahtar, 2000 karakter), `bildirim_istiyor`) veya siler. |
 
 ---
 
@@ -185,7 +186,7 @@ Kurumsuz, tamamen kullanıcıdan kullanıcıya hayvan sahiplendirme platformunun
 
 | Metot | Endpoint | Yetki | Açıklama |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/reports` | Giriş yapmış | Şikayet oluşturur (10/saat): `hedef_tur`* (`ilan`/`kullanici`/`mesaj`), `hedef_id`*, `neden`* (`satis_ucret`/`sahte_ilan`/`kotu_muamele`/`taciz`/`spam`/`diger`), `aciklama`. |
+| `POST` | `/api/reports` | Giriş yapmış | Şikayet oluşturur (10/saat): `hedef_tur`* (`ilan`/`kullanici`/`mesaj`), `hedef_id`*, `neden`* (`satis_ucret`/`sahte_ilan`/`kotu_muamele`/`taciz`/`spam`/`diger`), `aciklama`. Mesaj şikayetini yalnızca o konuşmanın tarafları yapabilir (diğerleri `404`). |
 | `GET` | `/api/reports` | Moderatör | Şikayet listesi (`?durum`, `?hedef_tur`, sayfalı). |
 | `PUT` | `/api/reports/<id>` | Moderatör | Şikayeti günceller/sonuçlandırır: `durum`* (`inceleniyor`/`sonuclandi`/`reddedildi`), `karar`. |
 | `GET` | `/api/moderation/animals` | Moderatör | Moderasyon ilan kuyruğu (`?durum`, varsayılan `onay_bekliyor`, sayfalı). |

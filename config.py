@@ -1,4 +1,6 @@
 import os
+from datetime import timedelta
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -6,8 +8,11 @@ load_dotenv()
 PROJE_KOKU = os.path.dirname(os.path.abspath(__file__))
 
 
+VARSAYILAN_SECRET_KEY = "gelistirme-icin-gecici-anahtar"
+
+
 class BaseConfig:
-    SECRET_KEY = os.getenv("SECRET_KEY", "gelistirme-icin-gecici-anahtar")
+    SECRET_KEY = os.getenv("SECRET_KEY", VARSAYILAN_SECRET_KEY)
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
@@ -15,6 +20,19 @@ class BaseConfig:
     RATELIMIT_STORAGE_URI = "memory://"
     WTF_CSRF_ENABLED = True
     FERNET_KEY = os.getenv("FERNET_KEY")
+
+    # Oturum ve istek sınırları
+    PERMANENT_SESSION_LIFETIME = timedelta(days=14)
+
+    # E-posta gönderimi (SMTP). MAIL_SUNUCU boşsa e-posta gönderilmez, bağlantı sunucu günlüğüne yazılır.
+    MAIL_SUNUCU = os.getenv("MAIL_SUNUCU")
+    MAIL_PORT = int(os.getenv("MAIL_PORT", "587"))
+    MAIL_KULLANICI = os.getenv("MAIL_KULLANICI")
+    MAIL_SIFRE = os.getenv("MAIL_SIFRE")
+    MAIL_GONDEREN = os.getenv("MAIL_GONDEREN", "PatiPortal <no-reply@patiportal.local>")
+    MAIL_TLS = os.getenv("MAIL_TLS", "starttls")  # starttls | ssl | yok
+    # E-postalardaki bağlantıların kökü (sonunda / olmadan)
+    SITE_URL = os.getenv("SITE_URL", "http://127.0.0.1:5000").rstrip("/")
 
     # Bölüm 4 – fotoğraf / belge yükleme ve aşı takibi
     UPLOAD_KLASORU = os.getenv("UPLOAD_KLASORU", os.path.join(PROJE_KOKU, "uploads"))
@@ -43,6 +61,23 @@ class ProductionConfig(BaseConfig):
     DEBUG = False
     SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL")
     SESSION_COOKIE_SECURE = True
+    PREFERRED_URL_SCHEME = "https"
+
+
+def canli_ayarlari_dogrula(config):
+    """Canlıda (production) güvensiz varsayılanlarla açılmayı engeller."""
+    eksikler = []
+    anahtar = config.get("SECRET_KEY") or ""
+    if anahtar == VARSAYILAN_SECRET_KEY or len(anahtar) < 24:
+        eksikler.append("SECRET_KEY (en az 24 karakterlik rastgele bir değer olmalı)")
+    if not config.get("SQLALCHEMY_DATABASE_URI"):
+        eksikler.append("DATABASE_URL")
+    if not config.get("FERNET_KEY"):
+        eksikler.append("FERNET_KEY")
+    if not str(config.get("SITE_URL", "")).startswith("https://"):
+        eksikler.append("SITE_URL (https:// ile başlamalı)")
+    if eksikler:
+        raise RuntimeError("Canlı ortam için eksik/güvensiz ayarlar: " + ", ".join(eksikler))
 
 
 CONFIG_MAP = {

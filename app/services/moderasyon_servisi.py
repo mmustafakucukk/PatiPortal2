@@ -8,7 +8,7 @@ from flask_login import current_user
 from sqlalchemy.orm import joinedload
 
 from app.extensions import db
-from app.models import Hayvan, KaraListe, Kullanici, Mesaj, Sikayet, simdi
+from app.models import Hayvan, KaraListe, Konusma, Kullanici, Mesaj, Sikayet, simdi
 from app.sabitler import (
     BildirimTuru,
     HedefTuru,
@@ -38,7 +38,12 @@ def _hedef_var_mi(hedef_tur, hedef_id):
         SikayetHedefi.MESAJ: Mesaj,
     }
     model = model_haritasi[hedef_tur]
-    bul_veya_404(model, hedef_id, "Şikayet edilen kayıt bulunamadı.")
+    kayit = bul_veya_404(model, hedef_id, "Şikayet edilen kayıt bulunamadı.")
+    if hedef_tur == SikayetHedefi.MESAJ:
+        # Yalnızca mesajın geçtiği konuşmanın tarafları o mesajı şikayet edebilir.
+        konusma = db.session.get(Konusma, kayit.konusma_id)
+        if konusma is None or current_user.id not in (konusma.kullanici_a_id, konusma.kullanici_b_id):
+            raise ApiHatasi("Şikayet edilen kayıt bulunamadı.", 404)
 
 
 def sikayet_olustur(veri):

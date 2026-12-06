@@ -1,3 +1,5 @@
+import json
+
 from marshmallow import ValidationError, fields, validate
 
 from app.sabitler import (
@@ -73,10 +75,16 @@ class BildirimFiltreSemasi(Sema):
     limit = tam_sayi(en_az=1, en_fazla=50, varsayilan=20)
 
 
+def _filtre_boyutu(deger):
+    if len(deger) > 20 or len(json.dumps(deger, ensure_ascii=False, default=str)) > 2000:
+        raise ValidationError("Filtre çok büyük.")
+
+
 class KayitliAramaSemasi(Sema):
     ad = metin(100)
     filtre = fields.Dict(
         required=True,
+        validate=_filtre_boyutu,
         error_messages={
             "required": "Filtre nesnesi zorunludur.",
             "null": "Filtre boş bırakılamaz.",

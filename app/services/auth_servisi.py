@@ -12,6 +12,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.extensions import db
 from app.models import EpostaTokeni, KaraListe, Kullanici, KullaniciDeneyimi, simdi
 from app.sabitler import Islem, KULLANIM_SARTLARI_SURUMU, Rol, TokenTuru
+from app.services import eposta_servisi
 from app.services.ortak import bul_veya_404, logla
 from app.utils.crypto import email_normalize, email_ozeti, ozet, yeni_token
 from app.utils.hatalar import ApiHatasi
@@ -95,6 +96,7 @@ def kullanici_kayit(veri):
     db.session.commit()
 
     login_user(kullanici)
+    eposta_servisi.dogrulama_epostasi_gonder(kullanici, dogrulama_tokeni)
     current_app.logger.info("E-posta doğrulama tokeni üretildi: kullanıcı #%s", kullanici.id)
     return kullanici, dogrulama_tokeni
 
@@ -150,6 +152,7 @@ def dogrulama_yeniden_gonder():
 
     token = _token_olustur(kullanici.id, TokenTuru.DOGRULAMA, DOGRULAMA_SURESI_SAAT)
     db.session.commit()
+    eposta_servisi.dogrulama_epostasi_gonder(kullanici, token)
     return token
 
 
@@ -158,9 +161,14 @@ def sifre_degistir(veri):
     if not kullanici.sifre_dogru_mu(veri["mevcut_sifre"]):
         raise ApiHatasi.alan("mevcut_sifre", "Mevcut şifreniz hatalı.")
 
+    if kullanici.sifre_dogru_mu(veri["yeni_sifre"]):
+        raise ApiHatasi.alan("yeni_sifre", "Yeni şifre mevcut şifrenizden farklı olmalıdır.")
+
     kullanici.sifre_belirle(veri["yeni_sifre"])
     logla(Islem.SIFRE_DEGISTIRILDI, kullanici, f"Kullanıcı #{kullanici.id} şifresini değiştirdi")
     db.session.commit()
+    # Oturum imzası şifreye bağlı: diğer cihazlardaki oturumlar kapanır, bu oturum yenilenir.
+    login_user(kullanici, fresh=True)
 
 
 def sifre_sifirla_iste(email_ham):
@@ -171,6 +179,7 @@ def sifre_sifirla_iste(email_ham):
 
     token = _token_olustur(kullanici.id, TokenTuru.SIFRE_SIFIRLAMA, SIFIRLAMA_SURESI_SAAT)
     db.session.commit()
+    eposta_servisi.sifre_sifirlama_epostasi_gonder(kullanici, token)
     return token
 
 

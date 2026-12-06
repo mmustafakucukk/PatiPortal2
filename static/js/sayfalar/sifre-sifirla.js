@@ -3,6 +3,7 @@
 //   POST /api/auth/sifre-sifirla { token, yeni_sifre }
 // =============================================================================
 import { el, ikon, icerikDegistir } from '../dom.js';
+import { sifreHatasi } from '../sifre.js';
 import { apiPost, ApiHatasi } from '../api.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
 import { formHatalariniGoster, formHatalariniTemizle, butonBekle, hataMetni, sifreGosterBagla, toast } from '../ui.js';
@@ -28,7 +29,8 @@ form.addEventListener('submit', async (olay) => {
   formHatalariniTemizle(form);
   const yeni = form.elements.yeni_sifre.value;
   const hatalar = {};
-  if (yeni.length < 8) hatalar.yeni_sifre = 'Şifre en az 8 karakter olmalı.';
+  const sifreHata = sifreHatasi(yeni);
+  if (sifreHata) hatalar.yeni_sifre = sifreHata;
   if (yeni !== form.elements.tekrar.value) hatalar.tekrar = 'Şifreler aynı değil.';
   if (Object.keys(hatalar).length) {
     formHatalariniGoster(form, hatalar);

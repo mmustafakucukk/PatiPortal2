@@ -56,7 +56,7 @@ def test_email_benzersiz(oturum, kullanici_yap):
 
 def test_is_active_askiya_ve_pasif(oturum, kullanici_yap):
     k = kullanici_yap()
-    assert k.is_active and k.get_id() == str(k.id)
+    assert k.is_active and k.get_id().startswith(f"{k.id}.")
     k.askiya_alindi = True
     assert not k.is_active
     k.askiya_alindi, k.aktif = False, False

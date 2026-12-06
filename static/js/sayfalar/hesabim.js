@@ -6,6 +6,7 @@
 // Mesajlaşma /mesajlar.html'de; teslim onayı, değerlendirme ve takip teslim.js'te.
 // =============================================================================
 import { el, ikon, icerikDegistir } from '../dom.js';
+import { sifreHatasi } from '../sifre.js';
 import { apiGet, apiPut, apiPost, apiDelete, apiUpload, hayvanTurleriniGetir, ApiHatasi } from '../api.js';
 import { girisGerekli, cikisYap, oturumOnbelleginiTemizle, mevcutKullanici } from '../auth.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
@@ -341,14 +342,15 @@ function profilCiz() {
 function sifreKarti() {
   const form = el('form', { novalidate: true }, [
     el('div', { class: 'form-alan' }, [el('label', { for: 's_mevcut', text: 'Mevcut şifre' }), el('input', { id: 's_mevcut', name: 'mevcut_sifre', type: 'password', autocomplete: 'current-password', required: true })]),
-    el('div', { class: 'form-alan' }, [el('label', { for: 's_yeni', text: 'Yeni şifre (en az 8 karakter)' }), el('input', { id: 's_yeni', name: 'yeni_sifre', type: 'password', autocomplete: 'new-password', required: true })]),
+    el('div', { class: 'form-alan' }, [el('label', { for: 's_yeni', text: 'Yeni şifre (en az 8 karakter, harf ve rakam içermeli)' }), el('input', { id: 's_yeni', name: 'yeni_sifre', type: 'password', autocomplete: 'new-password', required: true })]),
     el('button', { class: 'btn btn-cerceve', type: 'submit', text: 'Şifreyi değiştir' })
   ]);
   form.addEventListener('submit', async (olay) => {
     olay.preventDefault();
     formHatalariniTemizle(form);
-    if (form.elements.yeni_sifre.value.length < 8) {
-      formHatalariniGoster(form, { yeni_sifre: 'Yeni şifre en az 8 karakter olmalı.' });
+    const yeniSifreHatasi = sifreHatasi(form.elements.yeni_sifre.value);
+    if (yeniSifreHatasi) {
+      formHatalariniGoster(form, { yeni_sifre: yeniSifreHatasi });
       return;
     }
     await butonBekle(form.querySelector('[type="submit"]'), async () => {

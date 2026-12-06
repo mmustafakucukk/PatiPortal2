@@ -19,6 +19,7 @@ from app.schemas.base import TemelSema
 from app.utils.hatalar import DOGRULAMA_HATASI, ApiHatasi
 
 ZORUNLU = "Bu alan zorunludur."
+EN_BUYUK_TAM_SAYI = 2_147_483_647  # veritabanı tam sayı sınırının altında kalır
 BOS_OLAMAZ = "Bu alan boş bırakılamaz."
 
 
@@ -57,17 +58,23 @@ def _aralik(en_az, en_fazla, en_az_dahil=True):
 
 
 # ------------------------------------------------------------------ Alan fabrikaları
-def metin(en_fazla, zorunlu=False, en_az=1, varsayilan=None):
+def metin(en_fazla, zorunlu=False, en_az=1, varsayilan=None, null_olabilir=None):
+    """`null_olabilir=False`: zorunlu olmayan ama veritabanında boş olamayan alanlar (ör. ad_soyad)."""
     mesaj = f"En fazla {en_fazla} karakter olabilir." if en_az <= 1 else \
         f"{en_az} ile {en_fazla} karakter arasında olmalıdır."
+    secenek = _secenekler(zorunlu, varsayilan)
+    if null_olabilir is not None:
+        secenek["allow_none"] = null_olabilir
     return fields.String(
         validate=validate.Length(min=en_az, max=en_fazla, error=mesaj),
         error_messages=_mesajlar("Metin olmalıdır."),
-        **_secenekler(zorunlu, varsayilan),
+        **secenek,
     )
 
 
 def tam_sayi(zorunlu=False, en_az=None, en_fazla=None, varsayilan=None):
+    if en_fazla is None:
+        en_fazla = EN_BUYUK_TAM_SAYI
     return fields.Integer(
         validate=_aralik(en_az, en_fazla),
         error_messages=_mesajlar("Tam sayı olmalıdır."),

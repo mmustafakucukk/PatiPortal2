@@ -1,7 +1,7 @@
 from marshmallow import ValidationError, fields, validate
 
 from app.sabitler import SEHIRLER
-from app.schemas.base import TemelSema, kvkk_onay_dogrula, telefon_dogrula
+from app.schemas.base import TemelSema, kvkk_onay_dogrula, sifre_gucu_dogrula, telefon_dogrula
 from app.schemas.ortak import Sema, metin
 
 
@@ -42,7 +42,7 @@ class KayitSemasi(TemelSema):
     )
     sifre = fields.String(
         required=True,
-        validate=validate.Length(min=8, max=128, error="Şifre en az 8 karakter olmalıdır."),
+        validate=[validate.Length(min=8, max=128, error="Şifre en az 8 karakter olmalıdır."), sifre_gucu_dogrula],
         error_messages={"required": "Şifre zorunludur.", "null": "Şifre boş bırakılamaz."},
     )
     kvkk_onay = fields.Boolean(
@@ -89,7 +89,7 @@ class SifreDegistirSemasi(TemelSema):
     )
     yeni_sifre = fields.String(
         required=True,
-        validate=validate.Length(min=8, max=128, error="Yeni şifre en az 8 karakter olmalıdır."),
+        validate=[validate.Length(min=8, max=128, error="Yeni şifre en az 8 karakter olmalıdır."), sifre_gucu_dogrula],
         error_messages={"required": "Yeni şifre zorunludur.", "null": "Yeni şifre boş bırakılamaz."},
     )
 
@@ -117,6 +117,6 @@ class SifreSifirlaSemasi(TemelSema):
     )
     yeni_sifre = fields.String(
         required=True,
-        validate=validate.Length(min=8, max=128, error="Yeni şifre en az 8 karakter olmalıdır."),
+        validate=[validate.Length(min=8, max=128, error="Yeni şifre en az 8 karakter olmalıdır."), sifre_gucu_dogrula],
         error_messages={"required": "Yeni şifre zorunludur.", "null": "Yeni şifre boş bırakılamaz."},
     )
