@@ -17,7 +17,15 @@ import { FOTOGRAF_YOK_KUCUK, kapakUrl } from '../kartlar.js';
 import { teslimKarti } from '../teslim.js';
 import { sikayetBaglantisi } from '../sikayet.js';
 
-const YOKLAMA_MS = 8000;
+// Akıllı yoklama: sohbet açıkken yalnızca "son gördüğümden sonra yeni mesaj var mı?" diye sorulur.
+const YOKLAMA_HIZLI_MS = 2000;     // sohbet etkinken
+const YOKLAMA_YAVAS_MS = 5000;     // uzun süre mesaj gelmediyse
+const YOKLAMA_ARKA_PLAN_MS = 15000; // sekme arka plandayken
+const YOKLAMA_HATA_MS = 10000;     // hata / hız sınırı sonrası
+const LISTE_YENILEME_MS = 4000;    // konuşma listesi, sekme görünürken
+const LISTE_ARKA_PLAN_MS = 20000;  // konuşma listesi, sekme arka plandayken
+const YAZIYOR_BILDIRIM_MS = 3000;  // yazarken en sık bu aralıkla "yazıyor" bildirilir
+const YAVASLAMA_ESIGI = 30;        // bu kadar boş yoklamadan sonra yavaşla (~1 dk)
 const liste = document.getElementById('konusma-listesi');
 const pencere = document.getElementById('pencere');
 const listeKap = document.getElementById('liste-kap');
@@ -38,7 +46,24 @@ async function baslat() {
   window.addEventListener('popstate', () => { seciliId = sayiParametresi('id'); goster(); });
   await listeyiYukle();
   goster();
-  setInterval(() => { if (document.visibilityState === 'visible') listeyiYukle(true); }, 20000);
+  listeDongusunuBaslat();
+}
+
+/** Konuşma listesi: görünürken sık, arka plandayken seyrek yenilenir; sekmeye dönünce hemen. */
+function listeDongusunuBaslat() {
+  let zamanlayici = null;
+  const planla = () => {
+    clearTimeout(zamanlayici);
+    zamanlayici = setTimeout(async () => {
+      await listeyiYukle(true);
+      planla();
+    }, document.visibilityState === 'visible' ? LISTE_YENILEME_MS : LISTE_ARKA_PLAN_MS);
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') listeyiYukle(true).then(planla);
+    else planla();
+  });
+  planla();
 }
 
 // -----------------------------------------------------------------------------
@@ -47,8 +72,11 @@ async function baslat() {
 async function listeyiYukle(sessiz = false) {
   if (!sessiz) yukleniyorGoster(liste, 3, 'liste');
   try {
+    const onceki = JSON.stringify(konusmalar);
     konusmalar = await apiGet('/api/conversations');
     if (!Array.isArray(konusmalar)) konusmalar = konusmalar?.kayitlar || [];
+    // Sessiz yenilemede değişiklik yoksa listeyi yeniden çizme (odak ve tıklama bozulmasın)
+    if (sessiz && JSON.stringify(konusmalar) === onceki) return;
     listeyiCiz();
   } catch (hata) {
     if (!sessiz) hataGoster(liste, hataMetni(hata), () => listeyiYukle());
@@ -91,7 +119,8 @@ function goster() {
   listeyiCiz();
   if (var_) sohbetiAc(seciliId);
   else {
-    clearInterval(yoklama);
+    sohbetNo++;
+    clearTimeout(yoklama);
     if (!mobil && konusmalar.length) sec(konusmalar[0].id);
   }
 }
@@ -101,7 +130,7 @@ function goster() {
 // -----------------------------------------------------------------------------
 async function sohbetiAc(id) {
   const no = ++sohbetNo;
-  clearInterval(yoklama);
+  clearTimeout(yoklama);
   const konusma = konusmalar.find((k) => k.id === id);
   if (!konusma) {
     icerikDegistir(pencere, el('div', { style: { padding: '24px' } }, [el('p', { text: 'Bu konuşma bulunamadı.' }), el('a', { class: 'baglanti', href: '/mesajlar.html', text: 'Mesajlara dön' })]));
@@ -110,6 +139,7 @@ async function sohbetiAc(id) {
 
   const mesajKabi = el('div', { class: 'sohbet-mesajlar', role: 'log', 'aria-live': 'polite', 'aria-label': 'Mesajlar' });
   const ekKabi = el('div');
+  const yaziyorGostergesi = el('div', { class: 'sohbet-yaziyor', role: 'status', 'aria-live': 'polite', hidden: true });
   const kapali = !!konusma.kapanma_tarihi;
   const metin = el('textarea', { rows: '1', maxlength: '1000', 'aria-label': 'Mesajın', placeholder: kapali ? 'Bu konuşma kapandı' : 'Mesaj yaz…', disabled: kapali });
   const gonder = el('button', { class: 'btn btn-ana', type: 'submit', text: 'Gönder', disabled: kapali });
@@ -129,6 +159,7 @@ async function sohbetiAc(id) {
     ekKabi,
     el('div', { class: 'sohbet-guvenlik', text: 'Güvenliğin için: para, ücret veya kapora gönderme; hayvanı kamuya açık bir yerde görmeden anlaşma yapma. Şüpheli bir durumu bildir.' }),
     mesajKabi,
+    yaziyorGostergesi,
     form
   ]);
 
@@ -142,6 +173,7 @@ async function sohbetiAc(id) {
   }
 
   let sonId = 0;
+  let bulusmaImzasi = null; // buluşma kartlarının durumu; değişirse sohbet yeniden çizilir
   async function mesajlariYukle(ilk = false) {
     try {
       let s = sayfaliYanit(await apiGet(`/api/conversations/${id}/messages`, { sayfa: 1, limit: 100 }));
@@ -151,7 +183,8 @@ async function sohbetiAc(id) {
       if (!ilk && yeniSon === sonId && !s.kayitlar.some((m) => m.bulusma)) return;
       const altta = mesajKabi.scrollHeight - mesajKabi.scrollTop - mesajKabi.clientHeight < 80;
       sonId = yeniSon;
-      icerikDegistir(mesajKabi, s.kayitlar.length ? s.kayitlar.map((m) => mesajOgesi(m, () => mesajlariYukle(true))) : el('p', { class: 'metin-ikincil', style: { textAlign: 'center' }, text: 'Henüz mesaj yok. İlk mesajı sen yaz.' }));
+      bulusmaImzasi = null; // bir sonraki yoklama yeni bir başlangıç değeri alır
+      icerikDegistir(mesajKabi, s.kayitlar.length ? s.kayitlar.map((m) => mesajOgesi(m, () => mesajlariYukle(true))) : el('p', { class: 'metin-ikincil sohbet-bos', style: { textAlign: 'center' }, text: 'Henüz mesaj yok. İlk mesajı sen yaz.' }));
       if (ilk || altta) mesajKabi.scrollTop = mesajKabi.scrollHeight;
       if (s.kayitlar.some((m) => m.gonderen_id !== ben.id && m.gonderen_id !== null && !m.okundu)) {
         apiPut(`/api/conversations/${id}/okundu`).then(() => { listeyiYukle(true); okunmamisSayilariniYenile(); }).catch(() => {});
@@ -160,6 +193,90 @@ async function sohbetiAc(id) {
       if (ilk && no === sohbetNo) icerikDegistir(mesajKabi, el('p', { class: 'form-hata', role: 'alert', text: hataMetni(hata) }));
     }
   }
+
+  const karsiAd = konusma.karsi_taraf?.ad || 'Karşı taraf';
+  function yaziyorGoster(goster) {
+    if (goster === !yaziyorGostergesi.hidden) return;
+    if (goster) {
+      icerikDegistir(yaziyorGostergesi, [
+        `${karsiAd} yazıyor`,
+        el('span', { class: 'yaziyor-noktalar', 'aria-hidden': 'true' }, [el('span'), el('span'), el('span')])
+      ]);
+      const altta = mesajKabi.scrollHeight - mesajKabi.scrollTop - mesajKabi.clientHeight < 80;
+      yaziyorGostergesi.hidden = false;
+      if (altta) mesajKabi.scrollTop = mesajKabi.scrollHeight;
+    } else {
+      yaziyorGostergesi.hidden = true;
+    }
+  }
+
+  // Ben yazarken karşı tarafa haber ver (en sık 3 sn'de bir; hata olursa sessizce geç)
+  let sonYaziyorBildirimi = 0;
+  metin.addEventListener('input', () => {
+    if (kapali || !metin.value.trim()) return;
+    const simdi = Date.now();
+    if (simdi - sonYaziyorBildirimi < YAZIYOR_BILDIRIM_MS) return;
+    sonYaziyorBildirimi = simdi;
+    apiPost(`/api/conversations/${id}/yaziyor`, {}).catch(() => {});
+  });
+
+  let kontrolde = false;
+  let bosSayac = 0;
+  /** Yeni mesajları sorar ve sohbetin sonuna ekler. Bir değişiklik olduysa true döner. */
+  async function yeniKontrol(altaKaydir = false) {
+    if (kontrolde) return false;
+    kontrolde = true;
+    try {
+      const s = await apiGet(`/api/conversations/${id}/messages`, { sonra_id: sonId });
+      if (no !== sohbetNo) return false;
+
+      yaziyorGoster(!!s.karsi_yaziyor);
+
+      const imza = JSON.stringify(s.bulusmalar || {});
+      if (bulusmaImzasi === null) bulusmaImzasi = imza; // ilk yoklama: başlangıç değeri
+      else if (imza !== bulusmaImzasi) { // bir buluşma kartının durumu değişti
+        kontrolde = false;
+        await mesajlariYukle(true);
+        return true;
+      }
+
+      if (!s.kayitlar.length) return !!s.karsi_yaziyor; // yazıyorsa yoklama hızlı kalır
+      const altta = mesajKabi.scrollHeight - mesajKabi.scrollTop - mesajKabi.clientHeight < 80;
+      mesajKabi.querySelector('.sohbet-bos')?.remove();
+      s.kayitlar.forEach((m) => mesajKabi.append(mesajOgesi(m, () => mesajlariYukle(true))));
+      sonId = s.son_id;
+      if (altaKaydir || altta) mesajKabi.scrollTop = mesajKabi.scrollHeight;
+      if (s.kayitlar.some((m) => m.gonderen_id !== ben.id && m.gonderen_id !== null && !m.okundu)) {
+        apiPut(`/api/conversations/${id}/okundu`).then(() => { listeyiYukle(true); okunmamisSayilariniYenile(); }).catch(() => {});
+      }
+      if (s.devami_var) { kontrolde = false; await yeniKontrol(altaKaydir); }
+      return true;
+    } finally {
+      kontrolde = false;
+    }
+  }
+
+  function sonrakiGecikme() {
+    if (document.visibilityState !== 'visible') return YOKLAMA_ARKA_PLAN_MS;
+    return bosSayac >= YAVASLAMA_ESIGI ? YOKLAMA_YAVAS_MS : YOKLAMA_HIZLI_MS;
+  }
+  async function yoklamaDongusu() {
+    if (no !== sohbetNo) return;
+    let gecikme;
+    try {
+      bosSayac = (await yeniKontrol()) ? 0 : bosSayac + 1;
+      gecikme = sonrakiGecikme();
+    } catch (hata) {
+      gecikme = YOKLAMA_HATA_MS;
+    }
+    if (no === sohbetNo) yoklama = setTimeout(yoklamaDongusu, gecikme);
+  }
+  // Sekmeye dönünce beklemeden hemen kontrol et
+  const gorunurlukDegisti = () => {
+    if (no !== sohbetNo) { document.removeEventListener('visibilitychange', gorunurlukDegisti); return; }
+    if (document.visibilityState === 'visible') { bosSayac = 0; clearTimeout(yoklama); yoklamaDongusu(); }
+  };
+  document.addEventListener('visibilitychange', gorunurlukDegisti);
 
   form.addEventListener('submit', async (olay) => {
     olay.preventDefault();
@@ -171,8 +288,8 @@ async function sohbetiAc(id) {
         const yeni = await apiPost(`/api/conversations/${id}/messages`, { metin: m });
         metin.value = '';
         if (yeni?.uyari_var) toast('Mesajında telefon, IBAN veya ücret/kapora ifadesi var. Güvenliğin için kişisel veya ödeme bilgisi paylaşma.', 'uyari', 8000);
-        await mesajlariYukle(true);
-        mesajKabi.scrollTop = mesajKabi.scrollHeight;
+        bosSayac = 0;
+        await yeniKontrol(true);
         listeyiYukle(true);
       } catch (hata) {
         toast(hata instanceof ApiHatasi && hata.durum === 403 ? `${hata.message} E-postanı doğrulamış olman gerekir.` : hataMetni(hata), 'hata', 7000);
@@ -185,7 +302,7 @@ async function sohbetiAc(id) {
   bulusma.addEventListener('click', () => bulusmaModali(id, () => mesajlariYukle(true)));
 
   await mesajlariYukle(true);
-  yoklama = setInterval(() => { if (document.visibilityState === 'visible') mesajlariYukle(); }, YOKLAMA_MS);
+  yoklama = setTimeout(yoklamaDongusu, YOKLAMA_HIZLI_MS);
 }
 
 function mesajOgesi(m, yenile) {

@@ -192,3 +192,36 @@ def test_basvuruda_ev_tipine_html_yazilamaz(ilan_ekle, mehmet_istemci):
         "animal_id": ilan, "ev_tipi": "<script>alert(1)</script>", "aciklama": "yeterince uzun açıklama", "kvkk_onay": True,
     })
     assert yanit.status_code == 400
+
+
+# ------------------------------------------------------------------ İlan onayını atlama ayarı
+def _ilan_govdesi(veri):
+    return {"ad": "Yeni Dost", "tur_id": veri.kedi_id, "cinsiyet": "erkek", "sehir": "Konya", "yaklasik_yas_ay": 6}
+
+
+def test_ilan_onayi_varsayilan_olarak_gerekli(mehmet_istemci, ziyaretci, veri):
+    yanit = mehmet_istemci.post("/api/animals", json=_ilan_govdesi(veri))
+    assert yanit.status_code == 201
+    assert yanit.get_json()["veri"]["durum"] == "onay_bekliyor"
+    assert ziyaretci.get(f"/api/animals/{yanit.get_json()['veri']['id']}").status_code == 404
+
+
+def test_ilan_onayi_atlanirsa_ilan_herkese_gorunur(app, mehmet_istemci, zeynep_istemci, ziyaretci, veri):
+    app.config["ILAN_ONAYI_ATLA"] = True
+    yanit = mehmet_istemci.post("/api/animals", json=_ilan_govdesi(veri))
+    assert yanit.status_code == 201
+    ilan = yanit.get_json()["veri"]
+    assert ilan["durum"] == "yayinda"
+
+    # Giriş yapmamış ve başka bir kullanıcı ilanı listede ve detayda görür
+    for istemci in (ziyaretci, zeynep_istemci):
+        liste = istemci.get("/api/animals").get_json()["veri"]["kayitlar"]
+        assert ilan["id"] in [h["id"] for h in liste]
+        assert istemci.get(f"/api/animals/{ilan['id']}").status_code == 200
+
+
+def test_ilan_onayi_atlanirsa_taslak_yine_yayinlanmaz(app, mehmet_istemci, ziyaretci, veri):
+    app.config["ILAN_ONAYI_ATLA"] = True
+    yanit = mehmet_istemci.post("/api/animals", json={**_ilan_govdesi(veri), "taslak": True})
+    assert yanit.get_json()["veri"]["durum"] == "taslak"
+    assert ziyaretci.get(f"/api/animals/{yanit.get_json()['veri']['id']}").status_code == 404

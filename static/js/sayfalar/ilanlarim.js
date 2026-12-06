@@ -20,7 +20,8 @@ const ozet = document.getElementById('ozet');
 const filtre = document.getElementById('durum-filtre');
 
 const p = new URLSearchParams(window.location.search);
-let durum = DURUMLAR.includes(p.get('durum')) ? p.get('durum') : '';
+// Varsayılan "aktif": yuvasını bulan ilanlar gizlenir; "Tüm durumlar" ile geri gelir
+let durum = DURUMLAR.includes(p.get('durum')) ? p.get('durum') : (p.get('durum') === 'hepsi' ? '' : 'aktif');
 let sayfa = /^\d{1,6}$/.test(p.get('sayfa') || '') ? Math.max(1, Number(p.get('sayfa'))) : 1;
 let istekNo = 0;
 
@@ -45,7 +46,8 @@ async function baslat() {
 
 function urlyeYaz(yeniGecmis = false) {
   const q = new URLSearchParams();
-  if (durum) q.set('durum', durum);
+  if (durum === '') q.set('durum', 'hepsi');
+  else if (durum !== 'aktif') q.set('durum', durum);
   if (sayfa > 1) q.set('sayfa', sayfa);
   const adres = `${window.location.pathname}${q.toString() ? `?${q}` : ''}`;
   if (adres === window.location.pathname + window.location.search) return;
@@ -57,13 +59,17 @@ async function listele() {
   yukleniyorGoster(liste, 6);
   icerikDegistir(sayfalamaKabi, []);
   try {
-    const sonuc = sayfaliYanit(await apiGet('/api/animals/benim', { durum, sayfa, limit: SAYFA_BOYUTU }));
+    const sonuc = sayfaliYanit(await apiGet('/api/animals/benim', durum === 'aktif'
+      ? { aktif: 1, sayfa, limit: SAYFA_BOYUTU }
+      : { durum, sayfa, limit: SAYFA_BOYUTU }));
     if (no !== istekNo) return;
     sayfa = sonuc.sayfa;
-    ozet.textContent = sonuc.toplam ? `${sayiFormatla(sonuc.toplam)} ilan` : 'Henüz ilanın yok';
+    ozet.textContent = sonuc.toplam ? `${sayiFormatla(sonuc.toplam)} ilan` : (durum === 'aktif' ? 'Aktif ilanın yok' : 'Henüz ilanın yok');
 
     if (!sonuc.kayitlar.length) {
-      bosDurumGoster(liste, durum
+      bosDurumGoster(liste, durum === 'aktif'
+        ? { baslik: 'Aktif ilanın yok', aciklama: 'Yuvasını bulan ilanlarını "Tüm durumlar" seçeneğiyle görebilirsin.' }
+        : durum
         ? { baslik: 'Bu durumda ilanın yok', aciklama: 'Başka bir durum seçebilir ya da tüm ilanlarına bakabilirsin.' }
         : { baslik: 'Henüz ilan açmadın', aciklama: 'Yuva arayan bir dostun varsa birkaç dakikada ilan açabilirsin.' },
       durum ? null : { metin: 'İlan ver', href: '/ilan-ver.html' });
@@ -73,7 +79,7 @@ async function listele() {
     // Her kart düzenleme sayfasına gider; yayındaki ilanın herkese açık sayfasına da bağlantı verilir
     const bekleyenler = await bekleyenBasvuruSayilari();
     if (no !== istekNo) return;
-    icerikDegistir(liste, sonuc.kayitlar.map((h) => el('div', { class: 'yigin', style: { gap: '8px' } }, [
+    icerikDegistir(liste, sonuc.kayitlar.map((h) => el('div', { class: ['yigin', h.durum === 'sahiplendirildi' && 'ilan-sahiplendirildi'], style: { gap: '8px' } }, [
       hayvanKarti(h, { href: `/ilan-duzenle.html?id=${encodeURIComponent(h.id)}` }),
       bekleyenler[h.id] > 0 && el('a', { class: 'rozet rozet-uyari', href: '/hesabim.html#gelen', style: { alignSelf: 'flex-start' }, text: `${bekleyenler[h.id]} bekleyen başvuru` }),
       el('a', { class: 'baglanti', href: `/hayvan.html?id=${encodeURIComponent(h.id)}`, text: 'Herkese açık sayfayı gör' })

@@ -34,6 +34,7 @@ class HayvanFiltreSemasi(Sema):
     uyum_diger_hayvan = secim(Uyum)
     sahip_id = tam_sayi(en_az=1)
     durum = secim(IlanDurumu)  # sadece moderatör/admin veya sahip listesinde
+    aktif = mantiksal()  # /benim: true ise yuvasını bulmuş ilanlar listeden çıkar
     arama = metin(50)
     siralama = secim(HayvanSiralama, varsayilan=HayvanSiralama.YENI)
     sayfa = tam_sayi(en_az=1, varsayilan=1)

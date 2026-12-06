@@ -24,6 +24,10 @@ class BaseConfig:
     # Oturum ve istek sınırları
     PERMANENT_SESSION_LIFETIME = timedelta(days=14)
 
+    # True ise yeni ilanlar moderatör onayı beklemeden doğrudan yayına çıkar.
+    # Varsayılan False: ilk ilanlar moderatör onayından geçer (sahte/ücretli ilanlara karşı önlem).
+    ILAN_ONAYI_ATLA = os.getenv("ILAN_ONAYI_ATLA", "false").strip().lower() in ("1", "true", "evet", "yes")
+
     # E-posta gönderimi (SMTP). MAIL_SUNUCU boşsa e-posta gönderilmez, bağlantı sunucu günlüğüne yazılır.
     MAIL_SUNUCU = os.getenv("MAIL_SUNUCU")
     MAIL_PORT = int(os.getenv("MAIL_PORT", "587"))
@@ -55,6 +59,7 @@ class TestingConfig(BaseConfig):
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     WTF_CSRF_ENABLED = False
     RATELIMIT_ENABLED = False
+    ILAN_ONAYI_ATLA = False  # .env değerinden etkilenmesin; testler onay akışını sınar
 
 
 class ProductionConfig(BaseConfig):

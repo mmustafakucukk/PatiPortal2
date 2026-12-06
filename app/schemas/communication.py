@@ -38,6 +38,11 @@ class SayfalamaSemasi(Sema):
     limit = tam_sayi(en_az=1, en_fazla=100, varsayilan=30)
 
 
+class YeniMesajSemasi(Sema):
+    """Akıllı yoklama: `sonra_id`'den sonra gelen mesajları ister."""
+    sonra_id = tam_sayi(zorunlu=True, en_az=0)
+
+
 class BulusmaOnerisiSemasi(Sema):
     tarih_saat = tarih_saat(zorunlu=True)
     yer = metin(200, zorunlu=True, en_az=3)
