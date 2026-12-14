@@ -15,7 +15,7 @@ import {
   yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, toast, etiket, etiketRozeti, tarihFormatla,
   formHatalariniGoster, formHatalariniTemizle, butonBekle, onayIste, modalAc, telefonGecerliMi, sekmeKlavyesiBagla
 } from '../ui.js';
-import { hayvanOzetSatiri, FOTOGRAF_YOK_KUCUK, asiKarnesiTablosu } from '../kartlar.js';
+import { hayvanOzetSatiri, FOTOGRAF_YOK_KUCUK, asiKarnesiTablosu, deneyimSatiri } from '../kartlar.js';
 import { fotografKucult } from '../fotograf.js';
 import { teslimKarti, tamamlandiGorunumu } from '../teslim.js';
 
@@ -192,17 +192,36 @@ function gelenKarti(b) {
   return el('article', { class: 'kart' }, [
     hayvanOzetSatiri(b.hayvan),
     el('div', { style: { marginBlock: '12px' } }, [etiketRozeti('basvuru_durum', b.durum, 'rozet-buyuk')]),
-    el('h3', { style: { margin: '0 0 4px' }, text: kisi.ad || 'Başvuran' }),
+    el('h3', { style: { margin: '0 0 4px' } }, [
+      kisi.id ? el('a', { href: `/profil.html?id=${encodeURIComponent(kisi.id)}`, text: kisi.ad || 'Başvuran' }) : (kisi.ad || 'Başvuran'),
+      kisi.puan_sayisi > 0 && el('span', { class: 'puan-etiketi', text: ` ★ ${Number(kisi.puan_ortalamasi).toFixed(1)} (${kisi.puan_sayisi})` })
+    ]),
     bilgiSatiri('Şehir', [kisi.sehir, kisi.ilce].filter(Boolean).join(', ')),
     bilgiSatiri('Ev tipi', b.ev_tipi),
     bilgiSatiri('Evde çocuk', evetHayir(b.evde_cocuk_var)),
     bilgiSatiri('Evde başka hayvan', evetHayir(b.evde_baska_hayvan_var)),
     bilgiSatiri('Telefon', kisi.telefon),
     el('p', { class: 'detay-metin', style: { whiteSpace: 'pre-wrap' }, text: b.aciklama }),
+    bakimDeneyimi(kisi),
     el('p', { class: 'metin-ikincil metin-kucuk', text: `Başvuru: ${tarihFormatla(b.basvuru_tarihi)}` }),
     b.durum !== 'reddedildi' && !['geri_cekildi', 'ilan_kapandi'].includes(b.durum) && mesajlasDugmesi(b),
     b.durum === 'onaylandi' && el('div', { style: { marginTop: '12px' } }, [teslimKarti({ basvuru: b, kullanici })]),
     eylemler.length > 0 && el('div', { class: 'satir', style: { gap: '12px', flexWrap: 'wrap', marginTop: '8px' } }, eylemler)
+  ]);
+}
+
+/** Başvuranın daha önce baktığı / PatiPortal'dan sahiplendiği hayvanlar (profilindeki bilgi). */
+function bakimDeneyimi(kisi) {
+  const liste = kisi.deneyimler || [];
+  if (!liste.length) {
+    return kisi.onceden_hayvan_bakti === false
+      ? el('p', { class: 'metin-ikincil metin-kucuk', text: 'Daha önce hayvan bakmadığını belirtmiş.' })
+      : null;
+  }
+  return el('div', { class: 'deneyim-ozet' }, [
+    el('strong', { text: 'Hayvan bakım deneyimi' }),
+    el('ul', { class: 'liste-yalin' }, liste.map(deneyimSatiri)),
+    kisi.id && el('a', { class: 'baglanti metin-kucuk', href: `/profil.html?id=${encodeURIComponent(kisi.id)}`, text: 'Profilini gör' })
   ]);
 }
 

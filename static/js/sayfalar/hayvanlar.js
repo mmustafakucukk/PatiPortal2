@@ -235,8 +235,8 @@ async function listele() {
     if (!sonuc.kayitlar.length) {
       const filtreVar = aktifFiltreSayisi() > 0 || durum.q;
       bosDurumGoster(liste, filtreVar
-        ? { baslik: 'Bu filtrelere uyan hayvan yok', aciklama: 'Filtreleri temizleyerek tüm yuva arayan dostları görebilirsin.' }
-        : { baslik: 'Şu an yuva arayan hayvan yok', aciklama: 'Yeni dostlar eklendiğinde burada görünecek.' },
+        ? { baslik: 'Bu filtrelere uyan hayvan yok', aciklama: 'Filtreleri temizleyerek tüm yuva arayan hayvanları görebilirsin.' }
+        : { baslik: 'Şu an yuva arayan hayvan yok', aciklama: 'Yeni ilanlar eklendiğinde burada görünecek.' },
       filtreVar ? { metin: 'Filtreleri temizle', tikla: filtreleriTemizle } : null);
       liste.firstElementChild.style.gridColumn = '1 / -1';
       return;

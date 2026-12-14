@@ -24,9 +24,9 @@ class BaseConfig:
     # Oturum ve istek sınırları
     PERMANENT_SESSION_LIFETIME = timedelta(days=14)
 
-    # True ise yeni ilanlar moderatör onayı beklemeden doğrudan yayına çıkar.
-    # Varsayılan False: ilk ilanlar moderatör onayından geçer (sahte/ücretli ilanlara karşı önlem).
-    ILAN_ONAYI_ATLA = os.getenv("ILAN_ONAYI_ATLA", "false").strip().lower() in ("1", "true", "evet", "yes")
+    # İlanlar moderatör onayı beklemeden doğrudan yayına çıkar (varsayılan: true).
+    # Sorunlu ilanlar şikayet üzerine moderatör tarafından kaldırılır.
+    ILAN_ONAYI_ATLA = os.getenv("ILAN_ONAYI_ATLA", "true").strip().lower() in ("1", "true", "evet", "yes")
 
     # E-posta gönderimi (SMTP). MAIL_SUNUCU boşsa e-posta gönderilmez, bağlantı sunucu günlüğüne yazılır.
     MAIL_SUNUCU = os.getenv("MAIL_SUNUCU")

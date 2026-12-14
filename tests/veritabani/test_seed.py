@@ -47,9 +47,9 @@ def test_seed_hesaplari_giris_yapabilir(oturum):
 
 def test_seed_is_kurallarina_uygun(oturum):
     veritabanini_doldur()
-    # Her ilan durumu en az bir kez örneklenmiş
+    # Her ilan durumu en az bir kez örneklenmiş (ilanlar artık onay beklemiyor)
     durumlar = set(oturum.scalars(db.select(Hayvan.durum)))
-    assert durumlar == set(IlanDurumu)
+    assert durumlar == set(IlanDurumu) - {IlanDurumu.ONAY_BEKLIYOR}
     # Kimse kendi ilanına başvurmamış, başvurudaki sahip_id ilan sahibiyle aynı
     for b in oturum.scalars(db.select(SahiplendirmeBasvurusu)):
         assert b.kullanici_id != b.sahip_id and b.sahip_id == b.hayvan.sahip_id
@@ -97,7 +97,7 @@ def test_seed_verisiyle_tum_to_dict_calisir(oturum):
 
 def test_seed_komutu(db_app):
     cli_komutlarini_kaydet(db_app)
-    sonuc = db_app.test_cli_runner().invoke(args=["seed"])
+    sonuc = db_app.test_cli_runner().invoke(args=["seed", "--fotografsiz"])
     assert sonuc.exit_code == 0 and "ayse@patiportal.local" in sonuc.output
-    sonuc = db_app.test_cli_runner().invoke(args=["seed"])
+    sonuc = db_app.test_cli_runner().invoke(args=["seed", "--fotografsiz"])
     assert "zaten kayıt var" in sonuc.output

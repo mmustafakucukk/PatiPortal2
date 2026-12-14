@@ -7,7 +7,7 @@ import uuid
 
 from flask_login import current_user, logout_user
 from sqlalchemy import exists, func, or_
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.extensions import db
 from app.models import (
@@ -172,10 +172,31 @@ def herkese_acik_profil(kullanici_id):
         )
         or 0
     )
+    sahiplendikleri = db.session.scalars(
+        db.select(SahiplendirmeKaydi)
+        .options(
+            joinedload(SahiplendirmeKaydi.hayvan).joinedload(Hayvan.tur),
+            joinedload(SahiplendirmeKaydi.hayvan).selectinload(Hayvan.fotograflar),
+        )
+        .where(
+            SahiplendirmeKaydi.kullanici_id == kullanici.id,
+            SahiplendirmeKaydi.durum == SahiplendirmeDurumu.TAMAMLANDI,
+        )
+        .order_by(SahiplendirmeKaydi.teslim_tarihi.desc(), SahiplendirmeKaydi.id.desc())
+    ).all()
     return {
         **kullanici.herkese_acik_dict(),
         "aktif_ilan_sayisi": aktif_ilan,
         "tamamlanan_sahiplendirme_sayisi": tamamlanan,
+        # PatiPortal üzerinden sahiplendiği (yanına aldığı) hayvanlar
+        "sahiplendigi_hayvanlar": [
+            {
+                **k.hayvan.ozet(),
+                "cins": k.hayvan.cins,
+                "teslim_tarihi": k.teslim_tarihi.isoformat() if k.teslim_tarihi else None,
+            }
+            for k in sahiplendikleri
+        ],
     }
 
 

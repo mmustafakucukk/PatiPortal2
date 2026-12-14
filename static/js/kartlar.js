@@ -17,21 +17,42 @@ export const kapakUrl = (h, boyut = 'kucuk') => h?.kapak_fotografi?.[`url_${boyu
 /** İlanın konumu: "Konya, Selçuklu" */
 export const konumMetni = (h) => [h?.sehir, h?.ilce].filter(Boolean).join(', ');
 
-/** Hayvanın kısa bilgi satırı: "Kedi · Dişi · 2 yaş · Kısırlaştırılmış" */
-export function hayvanBilgiMetni(h, { kisir = true } = {}) {
+/** Kart başlığı: hayvanın adı yerine türü ve cinsi – "Kedi / British Shorthair" */
+export const turBasligi = (h) => [turAdi(h), h?.cins].filter(Boolean).join(' / ') || h?.ad || 'Hayvan';
+
+/** PatiPortal'dan sahiplenilen hayvan için otomatik eklenen bakım deneyimi mi? */
+export const sahiplendirmeDeneyimiMi = (d) => String(d?.aciklama || '').startsWith("PatiPortal'dan sahiplendi");
+
+/**
+ * Bakım deneyimi satırı: "Kedi · 2 yıl · hâlâ yanında – açıklama"
+ * Sahiplendirmeden gelen satırda süre yerine "PatiPortal'dan sahiplendi: Pamuk" yazar.
+ */
+export function deneyimSatiri(d) {
+  if (sahiplendirmeDeneyimiMi(d)) {
+    return el('li', { class: 'deneyim-satiri' }, [el('strong', { text: d.tur || 'Hayvan' }), ` · ${d.aciklama}`]);
+  }
+  return el('li', { class: 'deneyim-satiri' }, [
+    el('strong', { text: d.tur || 'Hayvan' }),
+    ` · ${d.sure_metni || `${d.sure_ay} ay`}${d.hala_yaninda ? ' · hâlâ yanında' : ''}`,
+    d.aciklama && el('span', { class: 'metin-ikincil', text: ` – ${d.aciklama}` })
+  ]);
+}
+
+/** Hayvanın kısa bilgi satırı: "Kedi · Dişi · 2 yaş · Kısırlaştırılmış" (adSoyle: tür yerine ad) */
+export function hayvanBilgiMetni(h, { kisir = true, adIle = false } = {}) {
   return [
-    turAdi(h),
+    adIle ? h.ad : turAdi(h),
     h.cinsiyet && h.cinsiyet !== 'bilinmiyor' ? etiket('cinsiyet', h.cinsiyet) : null,
     h.yas_metni && h.yas_metni !== 'Bilinmiyor' ? h.yas_metni : null,
     kisir && h.kisirlastirildi ? 'Kısırlaştırılmış' : null
   ].filter(Boolean).join(' · ');
 }
 
-/** Aşı durumu rozeti: karnedeki kayıtlara göre (asilari_tam) ya da sahibin beyanına göre. */
-export function asiRozeti(h, ekSinif = '') {
-  if (h.asilari_tam === true) return el('span', { class: ['rozet', 'rozet-basari', ekSinif], text: 'Aşıları tam' });
-  if (h.asilari_tam === false) return el('span', { class: ['rozet', 'rozet-uyari', ekSinif], text: 'Aşı bekliyor' });
-  if (h.asi_beyani === 'tam') return el('span', { class: ['rozet', 'rozet-bilgi', ekSinif], text: 'Aşıları tam (beyan)' });
+/**
+ * Aşı rozeti artık ilan kartında ve ilan sayfasında gösterilmez ("aşı bekliyor" gibi ifadeler
+ * kaldırıldı); aşı bilgisi ilan sayfasındaki aşı karnesinden görülür. Eski çağrılar bozulmasın diye durur.
+ */
+export function asiRozeti() {
   return null;
 }
 
@@ -48,7 +69,7 @@ export function hayvanKarti(h, { konumGoster = true, kisir = true, href = null, 
     el('div', { class: 'hayvan-karti-foto' }, [
       el('img', {
         src: foto || FOTOGRAF_YOK,
-        alt: foto ? `${h.ad} fotoğrafı` : '',
+        alt: foto ? `${h.ad} (${turBasligi(h)}) fotoğrafı` : '',
         loading: 'lazy', decoding: 'async', width: '600', height: '400'
       }),
       !yayinda && etiketRozeti('durum', h.durum),
@@ -56,10 +77,9 @@ export function hayvanKarti(h, { konumGoster = true, kisir = true, href = null, 
     ]),
     el('div', { class: 'hayvan-karti-govde' }, [
       el('div', { class: 'hayvan-karti-ust' }, [
-        el('h3', { class: 'hayvan-karti-ad', text: h.ad }),
-        asiRozeti(h)
+        el('h3', { class: 'hayvan-karti-ad', text: turBasligi(h) })
       ]),
-      el('span', { class: 'hayvan-karti-bilgi', text: hayvanBilgiMetni(h, { kisir }) || '—' }),
+      el('span', { class: 'hayvan-karti-bilgi', text: hayvanBilgiMetni(h, { kisir, adIle: true }) || '—' }),
       konumGoster && konumMetni(h) && el('span', { class: 'hayvan-karti-kurum' }, [ikon('konum'), konumMetni(h)])
     ])
   ]);
@@ -86,14 +106,21 @@ export function hayvanOzetSatiri(h, { link = true, ek = null } = {}) {
 }
 
 /**
- * Aşı karnesi tablosu. Kayıt yoksa null döner.
- *   asiKarnesiTablosu('Pamuk', karne)   // karne: GET /api/animals/<id>/vaccinations yanıtı
+ * Aşı karnesi tablosu: hayvanın türüne ait aşıların hepsi listelenir (kedi, köpek, kuş ve
+ * tavşan için ayrı listeler; bkz. app/ornek_veri.py → ASI_PLANI). Yapılmamış aşılar
+ * "—" ile gösterilir; "bekliyor / yapılmadı" gibi uyarı ifadesi kullanılmaz. Hiçbir şey yoksa null.
+ *   asiKarnesiTablosu('Pamuk', karne)                       // herkese açık ilan sayfası
+ *   asiKarnesiTablosu('Pamuk', karne, { durumGoster: true }) // ilan sahibinin takibi
  *   karne = { asilar: [...], eksik_zorunlu_asilar: [{ id, ad }] }
  */
-export function asiKarnesiTablosu(hayvanAdi, karne) {
+export function asiKarnesiTablosu(hayvanAdi, karne, { durumGoster = false } = {}) {
   const asilar = [...(karne?.asilar || [])].sort((a, b) => a.uygulama_tarihi.localeCompare(b.uygulama_tarihi) || a.id - b.id);
   const eksikler = karne?.eksik_zorunlu_asilar || [];
   if (!asilar.length && !eksikler.length) return null;
+
+  const belgeHucresi = (a) => el('td', { 'data-etiket': 'Belge' }, [a.belge_url
+    ? el('a', { href: a.belge_url, target: '_blank', rel: 'noopener noreferrer' }, ['Belgeyi gör', el('span', { class: 'gizli-erisim', text: ` (${a.asi_turu?.ad || 'aşı'}, yeni sekmede açılır)` })])
+    : el('span', { class: 'metin-ikincil', text: 'Sahibin beyanı' })]);
 
   const satirlar = [
     ...asilar.map((a) => el('tr', {}, [
@@ -101,17 +128,15 @@ export function asiKarnesiTablosu(hayvanAdi, karne) {
       el('td', { 'data-etiket': 'Yapıldığı tarih', text: tarihFormatla(a.uygulama_tarihi) }),
       el('td', { 'data-etiket': 'Uygulanan yer', text: a.uygulayan_yer || '—' }),
       el('td', { 'data-etiket': 'Sonraki doz', text: a.sonraki_tarih ? tarihFormatla(a.sonraki_tarih) : '—' }),
-      el('td', { 'data-etiket': 'Durum' }, [etiketRozeti('asi_durum', a.durum || asiDurumu(a.sonraki_tarih))]),
-      el('td', { 'data-etiket': 'Belge' }, [a.belge_url
-        ? el('a', { href: a.belge_url, target: '_blank', rel: 'noopener noreferrer' }, ['Belgeyi gör', el('span', { class: 'gizli-erisim', text: ` (${a.asi_turu?.ad || 'aşı'}, yeni sekmede açılır)` })])
-        : el('span', { class: 'metin-ikincil', text: 'Sahibin beyanı' })])
+      durumGoster && el('td', { 'data-etiket': 'Durum' }, [etiketRozeti('asi_durum', a.durum || asiDurumu(a.sonraki_tarih))]),
+      belgeHucresi(a)
     ])),
     ...eksikler.map((e) => el('tr', { class: 'soluk' }, [
       el('td', { class: 'tablo-baslik-hucre', 'data-etiket': 'Aşı', text: e.ad }),
       el('td', { 'data-etiket': 'Yapıldığı tarih', text: '—' }),
       el('td', { 'data-etiket': 'Uygulanan yer', text: '—' }),
       el('td', { 'data-etiket': 'Sonraki doz', text: '—' }),
-      el('td', { 'data-etiket': 'Durum' }, [etiketRozeti('asi_durum', 'yapilmadi')]),
+      durumGoster && el('td', { 'data-etiket': 'Durum', text: '—' }),
       el('td', { 'data-etiket': 'Belge', text: '—' })
     ]))
   ];
@@ -124,7 +149,7 @@ export function asiKarnesiTablosu(hayvanAdi, karne) {
         el('th', { scope: 'col', text: 'Yapıldığı tarih' }),
         el('th', { scope: 'col', text: 'Uygulanan yer' }),
         el('th', { scope: 'col', text: 'Sonraki doz' }),
-        el('th', { scope: 'col', text: 'Durum' }),
+        durumGoster && el('th', { scope: 'col', text: 'Durum' }),
         el('th', { scope: 'col' }, [el('span', { class: 'gizli-erisim', text: 'Belge' })])
       ])]),
       el('tbody', {}, satirlar)

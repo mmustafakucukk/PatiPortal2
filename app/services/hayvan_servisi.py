@@ -5,7 +5,6 @@
 import calendar
 from datetime import date, timedelta
 
-from flask import current_app
 from flask_login import current_user
 from sqlalchemy import exists, func, not_, or_
 from sqlalchemy.orm import joinedload, selectinload
@@ -27,7 +26,6 @@ from app.sabitler import (
     IlanDurumu,
     Islem,
     KapanmaNedeni,
-    SahiplendirmeDurumu,
 )
 from app.services import dosyalar
 from app.services.asi_servisi import asilari_tam_haritasi, asilari_tam_ifadesi
@@ -75,39 +73,16 @@ def ay_once(tarih_degeri, ay):
     return date(yil, ay_indeksi + 1, gun)
 
 
-def _guvenilir_kullanici_mi(kullanici):
-    """Moderatör/admin veya en az 1 tamamlanmış sahiplendirmesi olan kullanıcı doğrudan yayınlar.
-    ILAN_ONAYI_ATLA açıksa herkesin ilanı doğrudan yayına çıkar."""
-    if current_app.config.get("ILAN_ONAYI_ATLA") or kullanici.moderator_mu:
-        return True
-    return bool(
-        db.session.scalar(
-            db.select(
-                exists().where(
-                    SahiplendirmeKaydi.durum == SahiplendirmeDurumu.TAMAMLANDI,
-                    or_(
-                        SahiplendirmeKaydi.veren_id == kullanici.id,
-                        SahiplendirmeKaydi.kullanici_id == kullanici.id,
-                    ),
-                )
-            )
-        )
-    )
-
-
-def _yayina_al(hayvan, dogrudan_yayinla=False):
+def _yayina_al(hayvan):
+    """İlan moderatör onayı beklemeden hemen yayına girer; herkes görebilir.
+    Kurallara aykırı ilanlar şikayet üzerine moderatör tarafından kaldırılır."""
     zaman = simdi()
-    if dogrudan_yayinla or _guvenilir_kullanici_mi(current_user):
-        hayvan.durum = IlanDurumu.YAYINDA
-        hayvan.yayin_tarihi = zaman
-        hayvan.bitis_tarihi = zaman + timedelta(days=ILAN_SURESI_GUN)
-        hayvan.hatirlatma_gonderildi = False
-        hayvan.moderasyon_notu = None
-        logla(Islem.ILAN_ONAYLANDI, hayvan, f"{hayvan.ad} yayına alındı")
-    else:
-        hayvan.durum = IlanDurumu.ONAY_BEKLIYOR
-        hayvan.moderasyon_notu = None
-        logla(Islem.ILAN_ONAYA_GONDERILDI, hayvan, f"{hayvan.ad} moderatör onayına gönderildi")
+    hayvan.durum = IlanDurumu.YAYINDA
+    hayvan.yayin_tarihi = zaman
+    hayvan.bitis_tarihi = zaman + timedelta(days=ILAN_SURESI_GUN)
+    hayvan.hatirlatma_gonderildi = False
+    hayvan.moderasyon_notu = None
+    logla(Islem.ILAN_ONAYLANDI, hayvan, f"{hayvan.ad} yayına alındı")
 
 
 def _tur_kontrol(tur_id):
@@ -320,8 +295,8 @@ def hayvan_durumunu_degistir(hayvan, yeni_durum):
 
 def ilan_yayinla(hayvan):
     ilan_sahibi_kontrol(hayvan)
-    if hayvan.durum not in (IlanDurumu.TASLAK, IlanDurumu.REDDEDILDI):
-        raise ApiHatasi("Sadece taslak veya reddedilmiş ilanlar yayına gönderilebilir.", 409)
+    if hayvan.durum not in (IlanDurumu.TASLAK, IlanDurumu.REDDEDILDI, IlanDurumu.ONAY_BEKLIYOR):
+        raise ApiHatasi("Sadece taslak veya reddedilmiş ilanlar yayına alınabilir.", 409)
 
     _yayina_al(hayvan)
     db.session.commit()

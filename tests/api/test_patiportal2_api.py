@@ -139,7 +139,7 @@ def test_ilan_sahiplik_yetkisi_foto_ve_asi(
         json={"ad": "Misket", "tur_id": veri.kedi_id, "cinsiyet": "erkek", "sehir": "Konya"},
     ).status_code == 403
 
-    # Yeni kullanıcının ilk ilanı onay_bekliyor düşer
+    # İlan moderatör onayı beklemeden doğrudan yayına çıkar
     olustur = ayse_istemci.post(
         "/api/animals",
         json={
@@ -153,16 +153,11 @@ def test_ilan_sahiplik_yetkisi_foto_ve_asi(
     )
     assert olustur.status_code == 201
     ilan_id = olustur.get_json()["veri"]["id"]
-    assert olustur.get_json()["veri"]["durum"] == IlanDurumu.ONAY_BEKLIYOR
+    assert olustur.get_json()["veri"]["durum"] == IlanDurumu.YAYINDA
 
     # Başkası ve moderatör başkasının ilanını düzenleyemez
     assert mehmet_istemci.put(f"/api/animals/{ilan_id}", json={"ad": "Hack"}).status_code == 403
     assert moderator_istemci.put(f"/api/animals/{ilan_id}", json={"ad": "Hack"}).status_code == 403
-
-    # Moderatör ilanı onaylar → yayinda
-    onay = moderator_istemci.put(f"/api/moderation/animals/{ilan_id}/onayla", json={})
-    assert onay.status_code == 200
-    assert onay.get_json()["veri"]["durum"] == IlanDurumu.YAYINDA
 
     # Fotoğraf yükleme (sadece sahip)
     foto_yasak = mehmet_istemci.post(

@@ -28,8 +28,7 @@ function atlamaBaglantisiEkle() {
 // -----------------------------------------------------------------------------
 const GENEL_LINKLER = [
   { anahtar: 'hayvanlar', metin: 'Hayvanlar', href: '/hayvanlar.html' },
-  { anahtar: 'ilan-ver', metin: 'İlan ver', href: '/ilan-ver.html' },
-  { anahtar: 'nasil', metin: 'Nasıl çalışır?', href: '/index.html#nasil' }
+  { anahtar: 'ilan-ver', metin: 'İlan ver', href: '/ilan-ver.html' }
 ];
 
 /** Adres çubuğundaki yola göre üst menüde vurgulanacak bölüm. */
@@ -40,7 +39,7 @@ function aktifBolum(yol = window.location.pathname) {
     'hayvanlar.html': 'hayvanlar', 'hayvan.html': 'hayvanlar', 'basvuru.html': 'hayvanlar',
     'ilan-ver.html': 'ilan-ver', 'ilan-duzenle.html': 'ilanlarim', 'ilanlarim.html': 'ilanlarim',
     'favoriler.html': 'favoriler', 'profil.html': 'hayvanlar',
-    'hesabim.html': 'hesabim'
+    'hesabim.html': 'hesabim', 'iletisim.html': 'iletisim'
   };
   return harita[dosya] || null;
 }
@@ -98,7 +97,9 @@ export async function ustMenuyuYerlestir({ kap = null } = {}) {
 
   const header = el('header', { class: 'ust-menu' }, [
     el('div', { class: 'konteyner ust-menu-ic' }, [
-      el('a', { class: 'logo', href: '/index.html', 'aria-label': 'PatiPortal anasayfa' }, [ikon('pati'), 'PatiPortal']),
+      el('a', { class: 'logo', href: '/index.html', 'aria-label': 'PatiPortal anasayfa' }, [
+        el('img', { class: 'logo-gorsel', src: '/static/img/logo-yatay.png', alt: 'PatiPortal', width: '673', height: '120' })
+      ]),
       el('nav', { 'aria-label': 'Ana menü', class: 'ust-menu-nav' }, [masaustuListe]),
       el('div', { class: 'ust-menu-sag' }, [eylemler, hamburger])
     ]),
@@ -223,15 +224,16 @@ export function altBilgiyiYerlestir(kap = null) {
   icerikDegistir(hedef, el('footer', { class: 'alt-bilgi' }, [
     el('div', { class: 'konteyner alt-bilgi-ic' }, [
       el('div', {}, [
+        el('img', { class: 'alt-bilgi-logo', src: '/static/img/logo-kafa.svg', alt: '', width: '44', height: '21' }),
         el('p', { class: 'alt-bilgi-ad', text: 'PatiPortal' }),
-        el('p', { text: 'Hayvanların yeni yuvalarını bulması için kullanıcıdan kullanıcıya sahiplendirme.' })
+        el('p', { text: 'Hayvanseverlerden hayvanseverlere ücretsiz sahiplendirme.' })
       ]),
       el('nav', { 'aria-label': 'Alt bilgi' }, [
         el('ul', {}, [
           el('li', {}, [el('a', { href: '/yardim.html', text: 'Yardım' })]),
           el('li', {}, [el('a', { href: '/kurallar.html', text: 'Topluluk kuralları' })]),
           el('li', {}, [el('a', { href: '/kvkk.html', text: 'KVKK Aydınlatma Metni' })]),
-          el('li', {}, [el('a', { href: '/kvkk.html#iletisim', text: 'İletişim' })])
+          el('li', {}, [el('a', { href: '/iletisim.html', text: 'İletişim' })])
         ])
       ])
     ])
@@ -243,7 +245,7 @@ export function altBilgiyiYerlestir(kap = null) {
 // -----------------------------------------------------------------------------
 const YONETIM_LINKLERI = [
   { anahtar: 'ozet', metin: 'Özet', ikon: 'grafik', href: '/yonetim/index.html' },
-  { anahtar: 'ilan-kuyrugu', metin: 'İlan onayı', ikon: 'onay', href: '/yonetim/ilan-kuyrugu.html' },
+  { anahtar: 'ilan-kuyrugu', metin: 'İlanlar', ikon: 'onay', href: '/yonetim/ilan-kuyrugu.html' },
   { anahtar: 'sikayetler', metin: 'Şikayetler', ikon: 'uyari', href: '/yonetim/sikayetler.html' },
   { anahtar: 'kullanicilar', metin: 'Kullanıcılar', ikon: 'kullanicilar', href: '/yonetim/kullanicilar.html', admin: true },
   { anahtar: 'hayvan-turleri', metin: 'Hayvan türleri', ikon: 'pati', href: '/yonetim/hayvan-turleri.html', admin: true },

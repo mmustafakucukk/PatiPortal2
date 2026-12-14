@@ -12,7 +12,7 @@ import {
   hataGoster, bosDurumGoster, hataMetni, toast, etiket, etiketRozeti, ayYil,
   belirtmeHali, tarihFormatla, sayfaMetasiniGuncelle
 } from '../ui.js';
-import { FOTOGRAF_YOK, FOTOGRAF_YOK_KUCUK, asiRozeti, ekmekKirintisi, asiKarnesiTablosu, turAdi, konumMetni } from '../kartlar.js';
+import { FOTOGRAF_YOK, FOTOGRAF_YOK_KUCUK, ekmekKirintisi, asiKarnesiTablosu, turAdi, turBasligi, konumMetni } from '../kartlar.js';
 
 const kap = document.getElementById('hayvan-detay');
 const hayvanId = sayiParametresi('id');
@@ -84,7 +84,8 @@ function ciz(h, kullanici) {
       galeri(h),
       el('div', {}, [
         el('div', { class: 'detay-rozetler' }, rozetler(h)),
-        el('h1', { class: 'detay-baslik', text: h.ad }),
+        el('h1', { class: 'detay-baslik', text: turBasligi(h) }),
+        el('p', { class: 'detay-ad', text: `Adı: ${h.ad}` }),
         ozet && el('p', { class: 'detay-ozet', text: ozet }),
         bilgiTablosu(h),
         h.saglik_durumu && [el('h2', { class: 'alt-baslik', text: 'Sağlık notu' }), el('p', { class: 'detay-metin', text: h.saglik_durumu })],
@@ -120,7 +121,6 @@ function aciklamayiBol(metin) {
 function rozetler(h) {
   return [
     h.acil && h.durum === 'yayinda' && el('span', { class: 'rozet rozet-buyuk rozet-acil', text: 'Acil yuva aranıyor' }),
-    asiRozeti(h, 'rozet-buyuk'),
     h.kisirlastirildi && el('span', { class: 'rozet rozet-buyuk rozet-bilgi', text: 'Kısırlaştırılmış' }),
     h.durum !== 'yayinda' && etiketRozeti('durum', h.durum, 'rozet-buyuk')
   ];
@@ -153,6 +153,7 @@ function galeri(h) {
 function bilgiTablosu(h) {
   const hucre = (baslik, deger) => el('div', {}, [el('dt', { text: baslik }), el('dd', { text: deger })]);
   return el('dl', { class: 'bilgi-tablosu' }, [
+    hucre('Adı', h.ad || '—'),
     hucre('Tür / Cins', [turAdi(h), h.cins].filter(Boolean).join(' · ') || '—'),
     hucre('Cinsiyet', etiket('cinsiyet', h.cinsiyet)),
     hucre('Yaş', h.yas_metni || 'Bilinmiyor'),
@@ -216,7 +217,8 @@ function mesajDugmesi(h) {
 function sahipKarti(h) {
   const k = h.sahip;
   if (!k) return null;
-  const puan = k.puan_sayisi > 0 ? `${Number(k.puan_ortalamasi).toFixed(1)} / 5 (${k.puan_sayisi} değerlendirme)` : 'Henüz değerlendirme yok';
+  // Değerlendirmesi olmayan kullanıcıda puan satırı hiç gösterilmez (0 yıldız yok)
+  const puan = k.puan_sayisi > 0 ? `★ ${Number(k.puan_ortalamasi).toFixed(1)} / 5 (${k.puan_sayisi} değerlendirme)` : null;
   return el('section', { class: 'kurum-karti detay-kurum', 'aria-labelledby': 'sahip-baslik' }, [
     el('div', { class: 'kurum-karti-ust' }, [
       el('img', { class: 'kurum-karti-logo', src: k.profil_foto_url || FOTOGRAF_YOK_KUCUK, alt: '', width: '56', height: '56' }),
@@ -228,7 +230,7 @@ function sahipKarti(h) {
     ]),
     el('ul', { class: 'kurum-karti-bilgi' }, [
       konumMetni(h) && el('li', {}, [ikon('konum'), konumMetni(h)]),
-      el('li', {}, [ikon('kalp'), puan])
+      puan && el('li', {}, [ikon('kalp'), puan])
     ])
   ]);
 }

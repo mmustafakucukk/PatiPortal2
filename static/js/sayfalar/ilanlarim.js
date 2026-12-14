@@ -12,7 +12,7 @@ import { yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, sayiFormatla, 
 import { hayvanKarti, sayfalama } from '../kartlar.js';
 
 const SAYFA_BOYUTU = 12;
-const DURUMLAR = ['yayinda', 'onay_bekliyor', 'taslak', 'rezerve', 'sahiplendirildi', 'reddedildi', 'kapatildi'];
+const DURUMLAR = ['yayinda', 'taslak', 'rezerve', 'sahiplendirildi', 'reddedildi', 'kapatildi'];
 
 const liste = document.getElementById('ilan-listesi');
 const sayfalamaKabi = document.getElementById('sayfalama');
