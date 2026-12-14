@@ -84,6 +84,15 @@ function secimGrubu(ad, secenekListesi, secili) {
   ])));
 }
 
+/** Yeni ilanda isteğe bağlı bölümler kapalı bir "Daha fazla bilgi" altında durur (form kısa görünsün). */
+function ekBilgi(duzenleme, cocuklar) {
+  if (duzenleme) return cocuklar;
+  return el('details', { class: 'ek-bilgi' }, [
+    el('summary', {}, [el('span', { text: 'Daha fazla bilgi ekle' }), el('span', { class: 'ek-bilgi-alt', text: 'Karakteri, uyumu, neden yuva aradığı (isteğe bağlı)' })]),
+    ...cocuklar
+  ]);
+}
+
 function kart(baslik, aciklama, cocuklar) {
   return el('section', { class: 'kart', style: { marginBottom: '16px' } }, [
     el('div', { class: 'kart-baslik', style: { flexDirection: 'column', alignItems: 'flex-start', gap: '4px' } }, [el('h2', { text: baslik }), aciklama && el('p', { text: aciklama })]),
@@ -163,7 +172,7 @@ function ciz({ kap, duzenleme, hayvan, turler, kullanici }) {
       yasYilAlani,
       alan('Kesin doğum tarihi (biliyorsan)', dogumGirdisi, { id: 'dogum_tarihi', yardim: 'Girersen yaklaşık yaş yerine bu kullanılır.' })
     ]),
-    kart('Nerede?', 'Tam adres paylaşmana gerek yok; şehir ve ilçe yeterli.', [
+    kart('Nerede?', null, [
       alan('Şehir', sehirSecimi, { zorunlu: true, id: 'sehir' }),
       alan('İlçe', el('input', { id: 'ilce', name: 'ilce', type: 'text', maxlength: '50', autocomplete: 'off', value: h.ilce || '' }), { id: 'ilce' })
     ]),
@@ -174,12 +183,13 @@ function ciz({ kap, duzenleme, hayvan, turler, kullanici }) {
       alan('Aşı durumu (beyanın)', Object.assign(el('select', { id: 'asi_beyani', name: 'asi_beyani' }, secenekler(ASI_BEYANLARI, 'asi_beyani')), { value: h.asi_beyani || 'bilinmiyor' }), { id: 'asi_beyani' }),
       alan('Sağlık notu', el('textarea', { id: 'saglik_durumu', name: 'saglik_durumu', rows: '3', maxlength: '2000', placeholder: 'Genel sağlık durumu, tedaviler, özel bakım ihtiyacı', text: h.saglik_durumu || '' }), { id: 'saglik_durumu' })
     ]),
+    ekBilgi(duzenleme, [
     kart('Karakteri ve uyumu', null, [
       alan('Karakteri', el('textarea', { id: 'karakter_notu', name: 'karakter_notu', rows: '3', maxlength: '1000', placeholder: 'İlk cümle ilan sayfasında özet olarak görünür.', text: h.karakter_notu || '' }), { id: 'karakter_notu' }),
       alan('Çocuklarla uyumu', Object.assign(el('select', { id: 'uyum_cocuk', name: 'uyum_cocuk' }, secenekler(UYUM_SECENEKLERI, 'uyum')), { value: h.uyum_cocuk || 'bilinmiyor' }), { id: 'uyum_cocuk' }),
       alan('Diğer hayvanlarla uyumu', Object.assign(el('select', { id: 'uyum_diger_hayvan', name: 'uyum_diger_hayvan' }, secenekler(UYUM_SECENEKLERI, 'uyum')), { value: h.uyum_diger_hayvan || 'bilinmiyor' }), { id: 'uyum_diger_hayvan' })
     ]),
-    kart('Sahiplendirme', 'Hayvanlar ücretsiz sahiplendirilir; ücret veya kapora isteyen ilanlar kaldırılır.', [
+    kart('Sahiplendirme', null, [
       alan('Neden yuva arıyor?', el('textarea', { id: 'sahiplendirme_nedeni', name: 'sahiplendirme_nedeni', rows: '3', maxlength: '1000', text: h.sahiplendirme_nedeni || '' }), { id: 'sahiplendirme_nedeni' }),
       alan('Nasıl bir yuva arıyorsun?', el('textarea', { id: 'ev_ortami_notu', name: 'ev_ortami_notu', rows: '3', maxlength: '1000', placeholder: 'Ör. bahçeli ev, deneyimli sahip, çocuksuz aile', text: h.ev_ortami_notu || '' }), { id: 'ev_ortami_notu' }),
       el('div', { class: 'form-alan' }, [
@@ -189,14 +199,15 @@ function ciz({ kap, duzenleme, hayvan, turler, kullanici }) {
         id: 'iletisim_tercihi', yardim: 'Telefonun yalnızca bir başvuruyu onaylarsan ve profilindeki gizlilik ayarı izin verirse paylaşılır.'
       })
     ])
+    ])
   ]);
 
-  const kaydetDugmeleri = duzenleme ? duzenlemeEylemleri(form, hayvan, secici) : olusturmaEylemleri(form, secici);
+  const kaydetDugmeleri = duzenleme ? duzenlemeEylemleri(form, hayvan, secici) : olusturmaEylemleri(form, secici, kap);
 
   icerikDegistir(kap, [
     ekmekKirintisi([['Anasayfa', '/index.html'], ['İlanlarım', '/ilanlarim.html'], [duzenleme ? hayvan.ad : 'Yeni ilan']]),
     el('h1', { style: { fontSize: '26px', margin: '8px 0 4px' }, text: duzenleme ? `${hayvan.ad} – ilanı düzenle` : 'İlan ver' }),
-    el('p', { class: 'sayfa-giris', text: duzenleme ? `Durum: ${etiket('durum', hayvan.durum)}` : 'Bilgileri doldur, fotoğraf ekle ve yayına gönder. İlk ilanın moderatör onayından sonra yayına girer.' }),
+    el('p', { class: 'sayfa-giris', text: duzenleme ? `Durum: ${etiket('durum', hayvan.durum)}` : 'Fotoğraf ekle, birkaç bilgi yaz ve paylaş. İlanın hemen herkese açık olur.' }),
     form,
     kaydetDugmeleri,
     duzenleme && el('div', { id: 'asi-bolumu', style: { marginTop: '24px' } })
@@ -285,7 +296,7 @@ async function fotograflariYukle(hayvanId, dosyalar) {
 // -----------------------------------------------------------------------------
 // Yeni ilan: "Yayına gönder" ve "Taslak olarak kaydet"
 // -----------------------------------------------------------------------------
-function olusturmaEylemleri(form, secici) {
+function olusturmaEylemleri(form, secici, kap) {
   let gonderiliyor = false;
   const gonder = async (taslak, dugme) => {
     if (gonderiliyor) return;
@@ -303,9 +314,10 @@ function olusturmaEylemleri(form, secici) {
     dugme.disabled = true;
     dugme.setAttribute('aria-busy', 'true');
     const dosyalar = secici.dosyalar();
+    const govde = govdeOlustur(form);
     let hayvan;
     try {
-      hayvan = await apiPost('/api/animals', { ...govdeOlustur(form), taslak });
+      hayvan = await apiPost('/api/animals', { ...govde, taslak });
     } catch (hata) {
       gonderiliyor = false;
       dugme.disabled = false;
@@ -314,21 +326,47 @@ function olusturmaEylemleri(form, secici) {
       return;
     }
     const fotoHatasi = await fotograflariYukle(hayvan.id, dosyalar);
-    if (fotoHatasi) {
-      toast(`İlan kaydedildi ama fotoğraflar yüklenemedi: ${fotoHatasi}`, 'uyari', 8000);
-      window.location.href = `/ilan-duzenle.html?id=${hayvan.id}`;
-      return;
-    }
-    toast(taslak ? 'Taslak kaydedildi.' : (hayvan.durum === 'onay_bekliyor' ? 'İlanın moderatör onayına gönderildi.' : 'İlanın yayında!'), 'basari', 6000);
-    // Aşı karnesi düzenleme sayfasında doldurulur
-    window.location.href = `/ilan-duzenle.html?id=${hayvan.id}`;
+    basariEkrani(kap, hayvan, { taslak, asiBeyani: govde.asi_beyani, fotoHatasi });
   };
 
-  const yayinla = el('button', { class: 'btn btn-ana btn-buyuk', type: 'button', text: 'Yayına gönder' });
-  const taslak = el('button', { class: 'btn btn-cerceve btn-buyuk', type: 'button', text: 'Taslak olarak kaydet' });
+  const yayinla = el('button', { class: 'btn btn-ana btn-buyuk', type: 'button', text: 'İlanı paylaş' });
+  const taslak = el('button', { class: 'btn btn-sade', type: 'button', text: 'Taslak olarak kaydet' });
   yayinla.addEventListener('click', () => gonder(false, yayinla));
   taslak.addEventListener('click', () => gonder(true, taslak));
   return el('div', { class: 'satir', style: { gap: '12px', flexWrap: 'wrap', marginTop: '8px' } }, [yayinla, taslak]);
+}
+
+/**
+ * İlan kaydedildikten sonra sayfanın ortasında gösterilen ekran.
+ * Aşı durumu "bilinmiyor" değilse aşı karnesine yönlendiren düğme de çıkar.
+ */
+function basariEkrani(kap, hayvan, { taslak, asiBeyani, fotoHatasi }) {
+  const duzenleAdresi = `/ilan-duzenle.html?id=${encodeURIComponent(hayvan.id)}`;
+  const asiDugmesi = !taslak && asiBeyani && asiBeyani !== 'bilinmiyor' && el('a', {
+    class: 'btn btn-ana btn-buyuk', href: `${duzenleAdresi}#asi-bolumu`
+  }, [ikon('asi'), 'Aşı bilgilerini ekle, sahiplenilme şansını artır']);
+
+  icerikDegistir(kap, el('section', { class: 'basari-ekrani', role: 'status', 'aria-live': 'polite' }, [
+    el('span', { class: 'basari-ekrani-ikon', 'aria-hidden': 'true' }, [ikon('onay')]),
+    el('h1', { tabindex: '-1', text: taslak ? 'Taslak kaydedildi' : 'İlan paylaşıldı' }),
+    el('p', { text: taslak
+      ? `${hayvan.ad} ilanı taslak olarak kaydedildi. Hazır olduğunda yayınlayabilirsin.`
+      : `${hayvan.ad} için açtığın ilan şu an herkese açık.` }),
+    fotoHatasi && el('p', { class: 'form-hata', text: `Fotoğraflar yüklenemedi: ${fotoHatasi}. İlanı düzenleyerek tekrar ekleyebilirsin.` }),
+    el('div', { class: 'basari-ekrani-eylemler' }, [
+      asiDugmesi,
+      taslak
+        ? el('a', { class: 'btn btn-ana btn-buyuk', href: duzenleAdresi, text: 'Taslağı düzenle' })
+        : el('a', { class: asiDugmesi ? 'btn btn-cerceve btn-buyuk' : 'btn btn-ana btn-buyuk', href: `/hayvan.html?id=${encodeURIComponent(hayvan.id)}`, text: 'İlanı gör' })
+    ]),
+    el('p', { class: 'basari-ekrani-alt' }, [
+      el('a', { href: '/ilanlarim.html', text: 'İlanlarım' }),
+      el('span', { 'aria-hidden': 'true', text: ' · ' }),
+      el('a', { href: '/ilan-ver.html', text: 'Yeni ilan ver' })
+    ])
+  ]));
+  window.scrollTo({ top: 0 });
+  kap.querySelector('h1')?.focus?.();
 }
 
 // -----------------------------------------------------------------------------
@@ -382,13 +420,13 @@ function duzenlemeEylemleri(form, hayvan, secici) {
 
   const eylemler = [kaydetDugmesi];
 
-  if (hayvan.durum === 'taslak' || hayvan.durum === 'reddedildi') {
-    const yayinla = el('button', { class: 'btn btn-cerceve btn-buyuk', type: 'button', text: hayvan.durum === 'reddedildi' ? 'Düzeltip tekrar gönder' : 'Yayına gönder' });
+  if (['taslak', 'reddedildi', 'onay_bekliyor'].includes(hayvan.durum)) {
+    const yayinla = el('button', { class: 'btn btn-cerceve btn-buyuk', type: 'button', text: hayvan.durum === 'reddedildi' ? 'Düzeltip yayınla' : 'Yayınla' });
     yayinla.addEventListener('click', () => calistir(yayinla, async () => {
       if (!(await kaydet())) return;
       try {
         const sonuc = await apiPost(`/api/animals/${hayvan.id}/yayinla`);
-        toast(sonuc?.durum === 'yayinda' ? 'İlanın yayında!' : 'İlanın moderatör onayına gönderildi.', 'basari', 6000);
+        toast(sonuc?.durum === 'yayinda' ? 'İlanın yayında!' : 'İlan kaydedildi.', 'basari', 6000);
         window.location.reload();
       } catch (hata) {
         toast(hataMetni(hata), 'hata', 7000);

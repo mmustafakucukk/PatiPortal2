@@ -11,6 +11,9 @@ POST /api/conversations/<id>/bulusma       Doğrulanmış kat.   Buluşma öneri
 PUT  /api/bulusmalar/<id>/kabul            Karşı taraf        Buluşma önerisini kabul eder
 PUT  /api/bulusmalar/<id>/reddet           Karşı taraf        Buluşma önerisini reddeder
 PUT  /api/bulusmalar/<id>/iptal            Öneren             Buluşma önerisini iptal eder
+POST /api/conversations/destek             Doğrulanmış kull.  İletişim: yöneticiyle konuşma açar, ilk mesajı gönderir
+GET  /api/conversations/<id>/teslim        Katılımcı          Sohbetteki teslim kartının durumu
+POST /api/conversations/<id>/teslim        Doğrulanmış kat.   "Teslim ettim" / "Teslim aldım" (buluşma kabulünden sonra)
 """
 
 from flask import Blueprint, request
@@ -19,13 +22,15 @@ from app.extensions import limiter
 from app.sabitler import BulusmaDurumu
 from app.schemas.communication import (
     BulusmaOnerisiSemasi,
+    DestekMesajiSemasi,
     KonusmaBaslatSemasi,
     MesajGonderSemasi,
     SayfalamaSemasi,
+    SohbetTeslimSemasi,
     YeniMesajSemasi,
 )
 from app.schemas.ortak import dogrula, sorgu_parametreleri
-from app.services import mesaj_servisi
+from app.services import mesaj_servisi, sahiplendirme_servisi
 from app.utils.decorators import dogrulanmis_kullanici, giris_gerekli
 from app.utils.responses import basarili_yanit
 
@@ -109,3 +114,26 @@ def bulusma_reddet(bulusma_id):
 def bulusma_iptal(bulusma_id):
     bulusma = mesaj_servisi.bulusma_yanitla(bulusma_id, BulusmaDurumu.IPTAL)
     return basarili_yanit(bulusma.to_dict())
+
+
+@messages_bp.post("/conversations/destek")
+@dogrulanmis_kullanici
+@limiter.limit("10 per minute")
+def destek_konusmasi():
+    veri = dogrula(DestekMesajiSemasi, request.get_json(silent=True))
+    konusma, olusturuldu = mesaj_servisi.destek_konusmasi_baslat(veri.get("metin"))
+    return basarili_yanit(konusma, 201 if olusturuldu else 200)
+
+
+@messages_bp.get("/conversations/<int:konusma_id>/teslim")
+@giris_gerekli
+def teslim_durumu(konusma_id):
+    return basarili_yanit(sahiplendirme_servisi.konusma_teslim_durumu(konusma_id))
+
+
+@messages_bp.post("/conversations/<int:konusma_id>/teslim")
+@dogrulanmis_kullanici
+def teslim_onayla(konusma_id):
+    veri = dogrula(SohbetTeslimSemasi, request.get_json(silent=True))
+    kayit = sahiplendirme_servisi.konusmadan_teslim_onayla(konusma_id, veri)
+    return basarili_yanit(sahiplendirme_servisi.kayit_sozluge_cevir(kayit))

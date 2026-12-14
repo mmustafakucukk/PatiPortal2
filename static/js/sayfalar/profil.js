@@ -9,7 +9,7 @@ import { apiGet, apiPost, apiDelete, sayfaliYanit, ApiHatasi } from '../api.js';
 import { mevcutKullanici, yayindakiIlanParametresi } from '../auth.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
 import { hataGoster, hataMetni, toast, onayIste, ayYil, tarihFormatla, sayfaMetasiniGuncelle } from '../ui.js';
-import { FOTOGRAF_YOK_KUCUK, hayvanKarti, ekmekKirintisi, sayfaMesaji } from '../kartlar.js';
+import { FOTOGRAF_YOK_KUCUK, hayvanKarti, ekmekKirintisi, sayfaMesaji, kapakUrl, deneyimSatiri, sahiplendirmeDeneyimiMi } from '../kartlar.js';
 import { sikayetBaglantisi } from '../sikayet.js';
 
 const kap = document.getElementById('profil-kap');
@@ -50,7 +50,8 @@ function bulunamadi() {
 
 function ciz(p, ben) {
   const benimProfilim = !!ben && ben.id === p.id;
-  const puan = p.puan_sayisi > 0 ? `${Number(p.puan_ortalamasi).toFixed(1)} / 5 · ${p.puan_sayisi} değerlendirme` : 'Henüz değerlendirme yok';
+  // Değerlendirmesi yoksa puan hiç gösterilmez (0 yıldız yok)
+  const puan = p.puan_sayisi > 0 ? `★ ${Number(p.puan_ortalamasi).toFixed(1)} / 5 · ${p.puan_sayisi} değerlendirme` : null;
   const eylemler = [];
   if (benimProfilim) {
     eylemler.push(el('a', { class: 'btn btn-cerceve', href: '/hesabim.html#profil', text: 'Profili düzenle' }));
@@ -67,7 +68,7 @@ function ciz(p, ben) {
         el('p', { class: 'metin-ikincil', style: { margin: '2px 0' }, text: [[p.sehir, p.ilce].filter(Boolean).join(', '), p.katilma_tarihi ? `${ayYil(p.katilma_tarihi)} tarihinden beri üye` : null].filter(Boolean).join(' · ') }),
         el('div', { class: 'rozet-grubu' }, [
           p.eposta_dogrulandi && el('span', { class: 'rozet rozet-basari', text: 'E-postası doğrulanmış' }),
-          el('span', { class: 'rozet rozet-notr', text: puan })
+          puan && el('span', { class: 'rozet rozet-notr', text: puan })
         ])
       ])
     ]),
@@ -77,9 +78,15 @@ function ciz(p, ben) {
       sayac(p.tamamlanan_sahiplendirme_sayisi, 'Tamamlanan sahiplendirme')
     ]),
     p.hakkinda && el('section', { class: 'kart', style: { marginBottom: '16px' } }, [el('h2', { text: 'Hakkında' }), el('p', { style: { whiteSpace: 'pre-wrap' }, text: p.hakkinda })]),
-    deneyimler(p),
-    el('section', { 'aria-labelledby': 'ilan-baslik', style: { marginBottom: '24px' } }, [el('h2', { id: 'ilan-baslik', text: 'Aktif ilanları' }), el('div', { class: 'izgara', id: 'profil-ilanlari' })]),
-    el('section', { 'aria-labelledby': 'deg-baslik' }, [el('h2', { id: 'deg-baslik', text: 'Değerlendirmeler' }), el('div', { id: 'profil-degerlendirmeleri' })])
+    el('div', { class: 'profil-iki-sutun' }, [
+      hayvanlari(p),
+      // Değerlendirme yoksa bu bölüm hiç görünmez (yüklenince doldurulur)
+      el('section', { class: 'kart', 'aria-labelledby': 'deg-baslik', id: 'profil-degerlendirme-bolumu', hidden: true }, [
+        el('h2', { id: 'deg-baslik', text: 'Değerlendirmeler' }),
+        el('div', { id: 'profil-degerlendirmeleri' })
+      ])
+    ]),
+    el('section', { 'aria-labelledby': 'ilan-baslik', style: { marginBottom: '24px' } }, [el('h2', { id: 'ilan-baslik', text: 'Aktif ilanları' }), el('div', { class: 'izgara', id: 'profil-ilanlari' })])
   ]);
 }
 
@@ -87,15 +94,21 @@ function sayac(deger, etiket) {
   return el('div', { class: 'sayac' }, [el('span', { class: 'sayac-deger', text: String(deger ?? 0) }), el('span', { class: 'sayac-etiket', text: etiket })]);
 }
 
-function deneyimler(p) {
-  const liste = p.deneyimler || [];
-  if (!liste.length) return null;
-  return el('section', { class: 'kart', style: { marginBottom: '16px' } }, [
-    el('h2', { text: 'Hayvan bakım deneyimi' }),
-    el('ul', { class: 'liste-yalin' }, liste.map((d) => el('li', { style: { padding: '4px 0' } }, [
-      el('strong', { text: d.tur || 'Hayvan' }), ` · ${d.sure_metni || `${d.sure_ay} ay`}${d.hala_yaninda ? ' · hâlâ yanında' : ''}`,
-      d.aciklama && el('span', { class: 'metin-ikincil', text: ` – ${d.aciklama}` })
-    ])))
+/** Baktığı hayvanlar: PatiPortal'dan sahiplendikleri (fotoğraflı) ve kendi girdiği bakım deneyimleri. */
+function hayvanlari(p) {
+  const sahiplendikleri = p.sahiplendigi_hayvanlar || [];
+  const digerleri = (p.deneyimler || []).filter((d) => !sahiplendirmeDeneyimiMi(d));
+  if (!sahiplendikleri.length && !digerleri.length) return null;
+  return el('section', { class: 'kart', 'aria-labelledby': 'bakim-baslik' }, [
+    el('h2', { id: 'bakim-baslik', text: 'Hayvan bakım deneyimi' }),
+    sahiplendikleri.length > 0 && el('ul', { class: 'sahiplenilen-liste' }, sahiplendikleri.map((h) => el('li', {}, [
+      el('img', { src: kapakUrl(h) || FOTOGRAF_YOK_KUCUK, alt: '', width: '56', height: '56', loading: 'lazy' }),
+      el('div', {}, [
+        el('strong', { text: h.ad }),
+        el('span', { class: 'metin-ikincil metin-kucuk', text: [[h.tur, h.cins].filter(Boolean).join(' / '), 'PatiPortal\'dan sahiplendi', h.teslim_tarihi ? ayYil(h.teslim_tarihi) : null].filter(Boolean).join(' · ') })
+      ])
+    ]))),
+    digerleri.length > 0 && el('ul', { class: 'liste-yalin deneyim-listesi' }, digerleri.map(deneyimSatiri))
   ]);
 }
 
@@ -138,17 +151,19 @@ async function degerlendirmeleriYukle() {
   const k = document.getElementById('profil-degerlendirmeleri');
   try {
     const l = liste(await apiGet(`/api/users/${id}/degerlendirmeler`));
+    const bolum = document.getElementById('profil-degerlendirme-bolumu');
     if (!l.length) {
-      icerikDegistir(k, el('p', { class: 'metin-ikincil', text: 'Henüz değerlendirme yok.' }));
+      if (bolum) bolum.hidden = true;
       return;
     }
-    icerikDegistir(k, el('div', { class: 'yigin', style: { gap: '8px' } }, l.map((d) => el('article', { class: 'kart' }, [
-      el('strong', { text: `${'★'.repeat(d.puan)}${'☆'.repeat(5 - d.puan)}` }),
+    if (bolum) bolum.hidden = false;
+    icerikDegistir(k, el('div', { class: 'degerlendirme-listesi' }, l.map((d) => el('article', { class: 'degerlendirme' }, [
+      el('strong', { class: 'yildizlar', text: `${'★'.repeat(d.puan)}${'☆'.repeat(5 - d.puan)}` }),
       el('span', { class: 'sr-yalniz gizli-erisim', text: ` ${d.puan} / 5` }),
       d.yorum && el('p', { style: { margin: '4px 0', whiteSpace: 'pre-wrap' }, text: d.yorum }),
       el('small', { class: 'metin-ikincil', text: `${d.degerlendiren?.ad || 'Kullanıcı'} · ${tarihFormatla(d.tarih)}` })
     ]))));
-  } catch (hata) {
-    hataGoster(k, hataMetni(hata), degerlendirmeleriYukle);
+  } catch {
+    // Değerlendirmeler isteğe bağlı: hata olursa bölüm gizli kalır
   }
 }

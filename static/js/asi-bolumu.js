@@ -16,7 +16,7 @@ export async function asiBolumu(kap, hayvan) {
   icerikDegistir(kap, el('section', { class: 'kart', 'aria-labelledby': 'asi-baslik' }, [
     el('div', { class: 'kart-baslik', style: { flexDirection: 'column', alignItems: 'flex-start', gap: '4px' } }, [
       el('h2', { id: 'asi-baslik', text: 'Aşı karnesi' }),
-      el('p', { text: 'Yaptırdığın aşıları gir; belge yüklersen ilan sayfasında "Belgeyi gör" bağlantısı çıkar.' })
+      el('p', { text: `${hayvan.tur?.ad || 'Bu tür'} için önerilen aşılar aşağıda listelenir. Yaptırdığın aşıları gir; belge yüklersen ilan sayfasında "Belgeyi gör" bağlantısı çıkar.` })
     ]),
     liste,
     el('h3', { class: 'alt-baslik', text: 'Aşı ekle' }),
@@ -32,9 +32,18 @@ export async function asiBolumu(kap, hayvan) {
     return;
   }
 
+  // Önce hayvanın türüne ait aşılar (kedi, köpek, kuş, tavşan için farklı), sonra diğerleri
+  const turunAsilari = turler.filter((t) => t.zorunlu);
+  const digerAsilar = turler.filter((t) => !t.zorunlu);
+  const secenek = (t) => el('option', { value: t.id, text: t.tekrar_araligi_gun ? `${t.ad} (${t.tekrar_araligi_gun >= 365 ? 'yılda bir' : `${t.tekrar_araligi_gun} günde bir`})` : t.ad });
   const turSecimi = el('select', { id: 'asi_turu_id', name: 'asi_turu_id', required: true }, [
     el('option', { value: '', text: 'Aşı türü seçin' }),
-    ...turler.map((t) => el('option', { value: t.id, text: t.ad }))
+    ...(turunAsilari.length
+      ? [
+        el('optgroup', { label: `${hayvan.tur?.ad || 'Bu tür'} aşıları` }, turunAsilari.map(secenek)),
+        digerAsilar.length > 0 && el('optgroup', { label: 'Diğer' }, digerAsilar.map(secenek))
+      ]
+      : turler.map(secenek))
   ]);
   const belge = el('input', { id: 'belge', name: 'belge', type: 'file', accept: 'application/pdf,image/*' });
   const gonder = el('button', { class: 'btn btn-ana', type: 'submit', text: 'Aşıyı ekle' });
@@ -63,7 +72,7 @@ export async function asiBolumu(kap, hayvan) {
     icerikDegistir(liste, el('div', { class: 'iskelet iskelet-metin' }));
     try {
       const karne = await apiGet(`/api/animals/${hayvan.id}/vaccinations`);
-      const tablo = asiKarnesiTablosu(hayvan.ad, karne);
+      const tablo = asiKarnesiTablosu(hayvan.ad, karne, { durumGoster: true });
       if (!tablo) {
         icerikDegistir(liste, el('p', { class: 'form-yardim', text: 'Henüz aşı kaydı yok.' }));
         return;

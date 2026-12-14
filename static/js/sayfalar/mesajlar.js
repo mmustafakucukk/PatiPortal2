@@ -3,9 +3,10 @@
 //   GET  /api/conversations                      PUT  /api/conversations/<id>/okundu
 //   GET  /api/conversations/<id>/messages        POST /api/conversations/<id>/messages
 //   POST /api/conversations/<id>/bulusma         PUT  /api/bulusmalar/<id>/kabul|reddet|iptal
+//   GET/POST /api/conversations/<id>/teslim       (buluşma kabul edilince "Teslim ettim / aldım")
 // Yeni mesajlar için açık sohbet 8 sn'de bir yoklanır (gerçek zamanlı bağlantı yok).
 // =============================================================================
-import { el, icerikDegistir, sayiParametresi } from '../dom.js';
+import { el, ikon, icerikDegistir, sayiParametresi } from '../dom.js';
 import { apiGet, apiPost, apiPut, sayfaliYanit, ApiHatasi } from '../api.js';
 import { girisGerekli } from '../auth.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir, okunmamisSayilariniYenile } from '../layout.js';
@@ -14,7 +15,6 @@ import {
   tarihSaatFormatla, sunucuZamaniYerel, formHatalariniTemizle
 } from '../ui.js';
 import { FOTOGRAF_YOK_KUCUK, kapakUrl } from '../kartlar.js';
-import { teslimKarti } from '../teslim.js';
 import { sikayetBaglantisi } from '../sikayet.js';
 
 // Akıllı yoklama: sohbet açıkken yalnızca "son gördüğümden sonra yeni mesaj var mı?" diye sorulur.
@@ -94,10 +94,10 @@ function listeyiCiz() {
       class: 'sohbet-oge', type: 'button', 'aria-current': k.id === seciliId ? 'true' : null,
       onClick: () => sec(k.id)
     }, [
-      el('img', { src: kapakUrl(k.hayvan) || FOTOGRAF_YOK_KUCUK, alt: '' }),
+      el('img', { src: k.destek ? '/static/img/favicon.svg' : (kapakUrl(k.hayvan) || FOTOGRAF_YOK_KUCUK), alt: '' }),
       el('div', { class: 'sohbet-oge-metin' }, [
         el('strong', { text: k.karsi_taraf?.ad || 'Kullanıcı' }),
-        el('span', { text: `${k.hayvan?.ad || ''}${k.kapanma_tarihi ? ' · kapandı' : ''}` })
+        el('span', { text: `${k.destek ? 'İletişim · PatiPortal' : (k.hayvan?.ad || '')}${k.kapanma_tarihi ? ' · kapandı' : ''}` })
       ]),
       k.okunmamis > 0 && el('span', { class: 'menu-rozeti', text: String(k.okunmamis), 'aria-label': `${k.okunmamis} okunmamış mesaj` })
     ])
@@ -143,7 +143,7 @@ async function sohbetiAc(id) {
   const kapali = !!konusma.kapanma_tarihi;
   const metin = el('textarea', { rows: '1', maxlength: '1000', 'aria-label': 'Mesajın', placeholder: kapali ? 'Bu konuşma kapandı' : 'Mesaj yaz…', disabled: kapali });
   const gonder = el('button', { class: 'btn btn-ana', type: 'submit', text: 'Gönder', disabled: kapali });
-  const bulusma = el('button', { class: 'btn btn-cerceve', type: 'button', text: 'Buluşma öner', disabled: kapali });
+  const bulusma = !konusma.destek && el('button', { class: 'btn btn-cerceve', type: 'button', text: 'Buluşma öner', disabled: kapali });
   const form = el('form', { class: 'sohbet-form', novalidate: true }, [metin, bulusma, gonder]);
   const geri = el('a', { class: 'btn btn-ikon btn-sade sohbet-geri', href: '/mesajlar.html', 'aria-label': 'Konuşmalara dön' }, ['←']);
   geri.addEventListener('click', (olay) => { olay.preventDefault(); seciliId = null; window.history.pushState(null, '', '/mesajlar.html'); goster(); });
@@ -153,24 +153,30 @@ async function sohbetiAc(id) {
       geri,
       el('div', {}, [
         el('h2', {}, [el('a', { href: `/profil.html?id=${encodeURIComponent(konusma.karsi_taraf?.id)}`, text: konusma.karsi_taraf?.ad || 'Kullanıcı' })]),
-        el('p', {}, [el('a', { href: `/hayvan.html?id=${encodeURIComponent(konusma.hayvan?.id)}`, text: konusma.hayvan?.ad || 'İlan' }), kapali ? ' · konuşma kapandı' : ''])
+        el('p', {}, [
+          konusma.destek
+            ? 'İletişim · PatiPortal yönetimi'
+            : el('a', { href: `/hayvan.html?id=${encodeURIComponent(konusma.hayvan?.id)}`, text: konusma.hayvan?.ad || 'İlan' }),
+          kapali ? ' · konuşma kapandı' : ''
+        ])
       ])
     ]),
     ekKabi,
-    el('div', { class: 'sohbet-guvenlik', text: 'Güvenliğin için: para, ücret veya kapora gönderme; hayvanı kamuya açık bir yerde görmeden anlaşma yapma. Şüpheli bir durumu bildir.' }),
+    !konusma.destek && el('div', { class: 'sohbet-guvenlik', text: 'Güvenliğin için: para, ücret veya kapora gönderme; hayvanı kamuya açık bir yerde görmeden anlaşma yapma. Şüpheli bir durumu bildir.' }),
     mesajKabi,
     yaziyorGostergesi,
     form
   ]);
 
-  // Teslim kartı: konuşma bir başvuruya bağlıysa ve başvuru onaylıysa
-  if (konusma.basvuru_id) {
-    apiGet(`/api/applications/${konusma.basvuru_id}`).then((b) => {
-      if (no !== sohbetNo || b.durum !== 'onaylandi') return;
-      const kart = teslimKarti({ basvuru: b, kullanici: ben, yenile: () => { listeyiYukle(true); } });
-      icerikDegistir(ekKabi, el('div', { class: 'sohbet-ek' }, [kart]));
-    }).catch(() => {});
-  }
+  // Teslim paneli: buluşma kabul edilince sohbetin üstünde "Teslim ettim / Teslim aldım" düğmesi
+  const teslimYenile = () => {
+    if (konusma.destek) return;
+    teslimPaneli(id, ekKabi, () => no === sohbetNo, async () => {
+      await listeyiYukle(true);
+      okunmamisSayilariniYenile();
+      if (no === sohbetNo) sohbetiAc(id); // konuşma kapanmış olabilir: yeniden çiz
+    });
+  };
 
   let sonId = 0;
   let bulusmaImzasi = null; // buluşma kartlarının durumu; değişirse sohbet yeniden çizilir
@@ -184,6 +190,7 @@ async function sohbetiAc(id) {
       const altta = mesajKabi.scrollHeight - mesajKabi.scrollTop - mesajKabi.clientHeight < 80;
       sonId = yeniSon;
       bulusmaImzasi = null; // bir sonraki yoklama yeni bir başlangıç değeri alır
+      teslimYenile(); // buluşma kabul edildiyse teslim düğmesi çıksın
       icerikDegistir(mesajKabi, s.kayitlar.length ? s.kayitlar.map((m) => mesajOgesi(m, () => mesajlariYukle(true))) : el('p', { class: 'metin-ikincil sohbet-bos', style: { textAlign: 'center' }, text: 'Henüz mesaj yok. İlk mesajı sen yaz.' }));
       if (ilk || altta) mesajKabi.scrollTop = mesajKabi.scrollHeight;
       if (s.kayitlar.some((m) => m.gonderen_id !== ben.id && m.gonderen_id !== null && !m.okundu)) {
@@ -245,6 +252,7 @@ async function sohbetiAc(id) {
       mesajKabi.querySelector('.sohbet-bos')?.remove();
       s.kayitlar.forEach((m) => mesajKabi.append(mesajOgesi(m, () => mesajlariYukle(true))));
       sonId = s.son_id;
+      if (s.kayitlar.some((m) => m.tur === 'sistem')) teslimYenile(); // ör. karşı taraf teslimi onayladı
       if (altaKaydir || altta) mesajKabi.scrollTop = mesajKabi.scrollHeight;
       if (s.kayitlar.some((m) => m.gonderen_id !== ben.id && m.gonderen_id !== null && !m.okundu)) {
         apiPut(`/api/conversations/${id}/okundu`).then(() => { listeyiYukle(true); okunmamisSayilariniYenile(); }).catch(() => {});
@@ -299,7 +307,7 @@ async function sohbetiAc(id) {
   metin.addEventListener('keydown', (olay) => {
     if (olay.key === 'Enter' && !olay.shiftKey) { olay.preventDefault(); form.requestSubmit(); }
   });
-  bulusma.addEventListener('click', () => bulusmaModali(id, () => mesajlariYukle(true)));
+  if (bulusma) bulusma.addEventListener('click', () => bulusmaModali(id, () => mesajlariYukle(true)));
 
   await mesajlariYukle(true);
   yoklama = setTimeout(yoklamaDongusu, YOKLAMA_HIZLI_MS);
@@ -390,6 +398,101 @@ function bulusmaModali(konusmaId, bitince) {
         bitince();
       } catch (e) {
         hata.textContent = e instanceof ApiHatasi && Object.keys(e.alanlar).length ? Object.values(e.alanlar).join(' ') : hataMetni(e);
+        hata.hidden = false;
+      }
+    });
+  });
+}
+
+// -----------------------------------------------------------------------------
+// Teslim paneli (sohbetin üstünde)
+// -----------------------------------------------------------------------------
+async function teslimPaneli(konusmaId, kap, hala, bitince) {
+  let d;
+  try {
+    d = await apiGet(`/api/conversations/${konusmaId}/teslim`);
+  } catch {
+    return;
+  }
+  if (!hala()) return;
+  if (!d?.gorunur) {
+    icerikDegistir(kap, []);
+    return;
+  }
+  const veren = d.rol === 'veren';
+  const kayit = d.kayit;
+  const ad = d.hayvan?.ad || 'Hayvan';
+  let icerik;
+
+  if (kayit?.durum === 'tamamlandi') {
+    icerik = [
+      el('span', { class: 'teslim-seridi-ikon teslim-seridi-ikon-basari', 'aria-hidden': 'true' }, [ikon('onay')]),
+      el('div', { class: 'teslim-seridi-metin' }, [
+        el('strong', { text: 'Sahiplendirme tamamlandı' }),
+        el('span', { text: veren ? `${ad} yeni yuvasında.` : `${ad} artık seninle. Profilinde bakım deneyimi olarak görünür.` })
+      ]),
+      el('a', { class: 'btn btn-cerceve', href: '/hesabim.html#sahiplendiklerim', text: 'Değerlendir' })
+    ];
+  } else if (d.engel) {
+    icerik = [
+      el('span', { class: 'teslim-seridi-ikon', 'aria-hidden': 'true' }, [ikon('bilgi')]),
+      el('div', { class: 'teslim-seridi-metin' }, [el('span', { text: d.engel })])
+    ];
+  } else {
+    const benimOnayim = kayit && (veren ? kayit.sahip_onay_tarihi : kayit.yeni_sahip_onay_tarihi);
+    const karsiOnayladi = kayit && (veren ? kayit.yeni_sahip_onay_tarihi : kayit.sahip_onay_tarihi);
+    if (benimOnayim) {
+      icerik = [
+        el('span', { class: 'teslim-seridi-ikon', 'aria-hidden': 'true' }, [ikon('saat')]),
+        el('div', { class: 'teslim-seridi-metin' }, [
+          el('strong', { text: veren ? 'Teslim ettin' : 'Teslim aldın' }),
+          el('span', { text: 'Karşı taraf da onaylayınca sahiplendirme tamamlanır. İlan artık listede görünmüyor.' })
+        ])
+      ];
+    } else {
+      const dugme = el('button', { class: 'btn btn-ana', type: 'button' }, [ikon('onay'), veren ? 'Teslim ettim' : 'Teslim aldım']);
+      dugme.addEventListener('click', () => teslimModali(konusmaId, veren, ad, bitince));
+      icerik = [
+        el('span', { class: 'teslim-seridi-ikon', 'aria-hidden': 'true' }, [ikon('kalp')]),
+        el('div', { class: 'teslim-seridi-metin' }, [
+          el('strong', { text: karsiOnayladi ? (veren ? 'Yeni sahip teslim aldığını bildirdi' : 'İlan sahibi teslim ettiğini bildirdi') : 'Buluştunuz mu?' }),
+          el('span', { text: veren ? `${ad} yeni sahibine geçtiyse onayla.` : `${ad} sende ise onayla.` })
+        ]),
+        dugme
+      ];
+    }
+  }
+  icerikDegistir(kap, el('div', { class: 'teslim-seridi', 'aria-live': 'polite' }, icerik));
+}
+
+function teslimModali(konusmaId, veren, ad, bitince) {
+  const sozlesme = el('input', { type: 'checkbox', id: 'sohbet-sozlesme' });
+  const hata = el('p', { class: 'form-hata', role: 'alert', hidden: true });
+  const iptal = el('button', { class: 'btn btn-cerceve', type: 'button', text: 'Vazgeç' });
+  const onay = el('button', { class: 'btn btn-ana', type: 'button', text: veren ? 'Teslim ettim' : 'Teslim aldım' });
+  const modal = modalAc([
+    el('p', { text: veren ? `${ad} hayvanını yeni sahibine teslim ettiğini onaylıyorsun. İlan hayvanlar sayfasından kalkar.` : `${ad} hayvanını teslim aldığını onaylıyorsun.` }),
+    el('label', { class: 'secim-kutusu secim-kutusu-ust', for: 'sohbet-sozlesme' }, [
+      sozlesme,
+      el('span', { text: 'Hayvanı satmayacağım, terk etmeyeceğim, ihtiyacı olan bakımı sağlayacağım; bakamaz hâle gelirsem haber vereceğim.' })
+    ]),
+    hata
+  ], { baslik: veren ? 'Teslim ettim' : 'Teslim aldım', alt: [iptal, onay] });
+  iptal.addEventListener('click', () => modal.kapat());
+  onay.addEventListener('click', async () => {
+    if (!sozlesme.checked) {
+      hata.textContent = 'Devam etmek için taahhüdü işaretle.';
+      hata.hidden = false;
+      return;
+    }
+    await butonBekle(onay, async () => {
+      try {
+        const sonuc = await apiPost(`/api/conversations/${konusmaId}/teslim`, { sozlesme_onay: true });
+        modal.kapat();
+        toast(sonuc?.durum === 'tamamlandi' ? 'Sahiplendirme tamamlandı!' : 'Onayın alındı. İlan artık listede görünmüyor.', 'basari', 6000);
+        await bitince();
+      } catch (e) {
+        hata.textContent = hataMetni(e);
         hata.hidden = false;
       }
     });

@@ -241,9 +241,12 @@ def _sahip_basvurusu_getir(basvuru_id):
     return basvuru
 
 
-def basvuru_onayla(basvuru_id):
-    basvuru = _sahip_basvurusu_getir(basvuru_id)
-
+def basvuru_onay_islemleri(basvuru, degerlendiren_id):
+    """
+    Başvuruyu onaylar: ilan rezerve olur (hayvanlar listesinden düşer), diğer bekleyen
+    başvurular kapanır, başvurana bildirim gider. COMMIT ETMEZ.
+    Hem "Onayla" düğmesi hem de sohbetteki "Teslim ettim / aldım" akışı bunu kullanır.
+    """
     if basvuru.durum != BasvuruDurumu.BEKLEMEDE:
         raise ApiHatasi("Sadece beklemedeki başvurular onaylanabilir.", 409)
 
@@ -253,7 +256,7 @@ def basvuru_onayla(basvuru_id):
 
     zaman = simdi()
     basvuru.durum = BasvuruDurumu.ONAYLANDI
-    basvuru.degerlendiren_id = current_user.id
+    basvuru.degerlendiren_id = degerlendiren_id
     basvuru.degerlendirme_tarihi = zaman
 
     hayvan_durumunu_degistir(hayvan, IlanDurumu.REZERVE)
@@ -282,7 +285,7 @@ def basvuru_onayla(basvuru_id):
     for diger in diger_basvurular:
         diger.durum = BasvuruDurumu.ILAN_KAPANDI
         diger.otomatik_kapanma_nedeni = OTOMATIK_KAPANMA_NEDENI
-        diger.degerlendiren_id = current_user.id
+        diger.degerlendiren_id = degerlendiren_id
         diger.degerlendirme_tarihi = zaman
         logla(Islem.BASVURU_OTOMATIK_KAPANDI, diger, f"Otomatik kapanma: {OTOMATIK_KAPANMA_NEDENI}")
         bildirim_olustur(
@@ -293,7 +296,12 @@ def basvuru_onayla(basvuru_id):
             HedefTuru.BASVURU,
             diger.id,
         )
+    return basvuru
 
+
+def basvuru_onayla(basvuru_id):
+    basvuru = _sahip_basvurusu_getir(basvuru_id)
+    basvuru_onay_islemleri(basvuru, current_user.id)
     db.session.commit()
     return basvuru
 
