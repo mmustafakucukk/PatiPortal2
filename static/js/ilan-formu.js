@@ -207,7 +207,7 @@ function ciz({ kap, duzenleme, hayvan, turler, kullanici }) {
   icerikDegistir(kap, [
     ekmekKirintisi([['Anasayfa', '/index.html'], ['İlanlarım', '/ilanlarim.html'], [duzenleme ? hayvan.ad : 'Yeni ilan']]),
     el('h1', { style: { fontSize: '26px', margin: '8px 0 4px' }, text: duzenleme ? `${hayvan.ad} – ilanı düzenle` : 'İlan ver' }),
-    el('p', { class: 'sayfa-giris', text: duzenleme ? `Durum: ${etiket('durum', hayvan.durum)}` : 'Fotoğraf ekle, birkaç bilgi yaz ve paylaş. İlanın hemen herkese açık olur.' }),
+    el('p', { class: 'sayfa-giris', text: duzenleme ? `Durum: ${etiket('durum', hayvan.durum)}` : 'Fotoğraf ekle, birkaç bilgi yaz ve paylaş. İlanın moderatör onayından sonra yayına girer.' }),
     form,
     kaydetDugmeleri,
     duzenleme && el('div', { id: 'asi-bolumu', style: { marginTop: '24px' } })
@@ -346,12 +346,15 @@ function basariEkrani(kap, hayvan, { taslak, asiBeyani, fotoHatasi }) {
     class: 'btn btn-ana btn-buyuk', href: `${duzenleAdresi}#asi-bolumu`
   }, [ikon('asi'), 'Aşı bilgilerini ekle, sahiplenilme şansını artır']);
 
+  const onayda = !taslak && hayvan.durum === 'onay_bekliyor';
   icerikDegistir(kap, el('section', { class: 'basari-ekrani', role: 'status', 'aria-live': 'polite' }, [
     el('span', { class: 'basari-ekrani-ikon', 'aria-hidden': 'true' }, [ikon('onay')]),
-    el('h1', { tabindex: '-1', text: taslak ? 'Taslak kaydedildi' : 'İlan paylaşıldı' }),
+    el('h1', { tabindex: '-1', text: taslak ? 'Taslak kaydedildi' : (onayda ? 'İlan onaya gönderildi' : 'İlan paylaşıldı') }),
     el('p', { text: taslak
       ? `${hayvan.ad} ilanı taslak olarak kaydedildi. Hazır olduğunda yayınlayabilirsin.`
-      : `${hayvan.ad} için açtığın ilan şu an herkese açık.` }),
+      : (onayda
+        ? `${hayvan.ad} için açtığın ilan moderatör onayından sonra herkese açık olacak. Onaylanınca bildirim alacaksın.`
+        : `${hayvan.ad} için açtığın ilan şu an herkese açık.`) }),
     fotoHatasi && el('p', { class: 'form-hata', text: `Fotoğraflar yüklenemedi: ${fotoHatasi}. İlanı düzenleyerek tekrar ekleyebilirsin.` }),
     el('div', { class: 'basari-ekrani-eylemler' }, [
       asiDugmesi,
@@ -420,13 +423,13 @@ function duzenlemeEylemleri(form, hayvan, secici) {
 
   const eylemler = [kaydetDugmesi];
 
-  if (['taslak', 'reddedildi', 'onay_bekliyor'].includes(hayvan.durum)) {
-    const yayinla = el('button', { class: 'btn btn-cerceve btn-buyuk', type: 'button', text: hayvan.durum === 'reddedildi' ? 'Düzeltip yayınla' : 'Yayınla' });
+  if (['taslak', 'reddedildi'].includes(hayvan.durum)) {
+    const yayinla = el('button', { class: 'btn btn-cerceve btn-buyuk', type: 'button', text: hayvan.durum === 'reddedildi' ? 'Düzeltip tekrar gönder' : 'Yayına gönder' });
     yayinla.addEventListener('click', () => calistir(yayinla, async () => {
       if (!(await kaydet())) return;
       try {
         const sonuc = await apiPost(`/api/animals/${hayvan.id}/yayinla`);
-        toast(sonuc?.durum === 'yayinda' ? 'İlanın yayında!' : 'İlan kaydedildi.', 'basari', 6000);
+        toast(sonuc?.durum === 'yayinda' ? 'İlanın yayında!' : 'İlanın moderatör onayına gönderildi.', 'basari', 6000);
         window.location.reload();
       } catch (hata) {
         toast(hataMetni(hata), 'hata', 7000);

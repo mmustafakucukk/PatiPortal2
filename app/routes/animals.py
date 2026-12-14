@@ -3,6 +3,7 @@
 
 GET    /api/animals              Herkes               Yayındaki ilanları filtreler/listeler
 GET    /api/animals/benim        Giriş yapmış         Kullanıcının kendi ilanları (tüm durumlar)
+GET    /api/animals/sahiplenilenler Herkes            Site üzerinden yuvasını bulan hayvanlar (anasayfa)
 GET    /api/animals/<id>         Herkes               İlan detayı
 POST   /api/animals              Doğrulanmış kull.    Yeni ilan oluşturur (taslak veya yayın/onay)
 PUT    /api/animals/<id>         İlan sahibi          İlanı günceller
@@ -36,6 +37,12 @@ def hayvan_listele():
 def benim_ilanlarim():
     filtre = dogrula(HayvanFiltreSemasi, sorgu_parametreleri(request.args))
     return basarili_yanit(hayvan_servisi.benim_ilanlarim(filtre))
+
+
+@animals_bp.get("/sahiplenilenler")
+def sahiplenilenler():
+    limit = request.args.get("limit", 8, type=int)
+    return basarili_yanit(hayvan_servisi.sahiplenilen_hayvanlar(min(max(limit, 1), 24)))
 
 
 @animals_bp.get("/<int:hayvan_id>")

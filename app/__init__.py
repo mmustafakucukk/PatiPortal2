@@ -63,6 +63,9 @@ def create_app(ortam=None):
     elif not ortam_belirtildi:
         app.logger.warning("FLASK_ENV tanımlı değil; geliştirme modunda çalışılıyor. Canlıda FLASK_ENV=production kullanın.")
 
+    if app.config.get("ILAN_ONAYI_ATLA") and not app.testing:
+        app.logger.warning("ILAN_ONAYI_ATLA açık: yeni ilanlar moderatör onayı OLMADAN yayınlanıyor.")
+
     app.url_map.converters["int"] = GuvenliInt
     _guvenlik_basliklari(app)
 

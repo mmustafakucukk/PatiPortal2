@@ -6,11 +6,10 @@ Türlere göre aşı planı, örnek ilan fotoğrafları ve mevcut veritabanını
     flask --app app:create_app guncelle --fotografsiz
 
 Komut şunları yapar (hepsi idempotent):
-  1. Onay bekleyen ilanları yayına alır (ilanlar artık moderatör onayı beklemez).
-  2. Kedi, Köpek, Kuş ve Tavşan için aşı türlerini ve aşı karnesi listesini düzenler.
-  3. Örnek "Karabaş" köpek ilanını kuş ilanına (Cıvıl, Sultan papağanı) çevirir.
-  4. Fotoğrafı olmayan örnek ilanlara (Pamuk, Duman, Cıvıl) internetten fotoğraf indirir.
-  5. Tamamlanmış sahiplendirmelerdeki hayvanları yeni sahibin "Hayvan bakım deneyimi"ne ekler.
+  1. Kedi, Köpek, Kuş ve Tavşan için aşı türlerini ve aşı karnesi listesini düzenler.
+  2. Örnek "Karabaş" köpek ilanını kuş ilanına (Cıvıl, Sultan papağanı) çevirir.
+  3. Fotoğrafı olmayan örnek ilanlara (Pamuk, Duman, Cıvıl) internetten fotoğraf indirir.
+  4. Tamamlanmış sahiplendirmelerdeki hayvanları yeni sahibin "Hayvan bakım deneyimi"ne ekler.
 """
 
 import io
@@ -23,7 +22,7 @@ from PIL import Image
 from app.extensions import db
 from app.models import (
     AsiGerekliligi, AsiTuru, Hayvan, HayvanAsisi, HayvanFotografi, HayvanTuru, Konusma,
-    KullaniciDeneyimi, Mesaj, SahiplendirmeKaydi, simdi,
+    KullaniciDeneyimi, Mesaj, SahiplendirmeKaydi,
 )
 from app.sabitler import Cinsiyet, IlanDurumu, SahiplendirmeDurumu, Uyum
 
@@ -256,15 +255,6 @@ def sahiplendirme_deneyimlerini_tamamla():
 
 # ------------------------------------------------------------------ flask guncelle
 def guncelle(fotograflar=True, yazdir=print):
-    zaman = simdi()
-    bekleyenler = db.session.scalars(
-        db.select(Hayvan).where(Hayvan.durum == IlanDurumu.ONAY_BEKLIYOR)
-    ).all()
-    for hayvan in bekleyenler:
-        hayvan.durum = IlanDurumu.YAYINDA
-        hayvan.yayin_tarihi = zaman
-        hayvan.bitis_tarihi = zaman + timedelta(days=60)
-    yazdir(f"  + Onay bekleyen {len(bekleyenler)} ilan yayına alındı")
 
     asi_planini_uygula()
     yazdir("  + Aşı türleri ve türlere göre aşı karnesi listesi güncellendi")

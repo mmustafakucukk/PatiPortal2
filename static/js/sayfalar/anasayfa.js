@@ -2,6 +2,7 @@
 // sayfalar/anasayfa.js – Anasayfa: sayaçlar, acil yuva arayanlar, en yeni ilanlar
 //   GET /api/stats/public  → yayindaki_ilan, sahiplendirilen_hayvan, aktif_kullanici, acil_ilan
 //   GET /api/animals       → yayındaki ilanlar
+//   GET /api/animals/sahiplenilenler → site üzerinden yuvasını bulan hayvanlar
 // =============================================================================
 import { el, icerikDegistir } from '../dom.js';
 import { apiGet, sayfaliYanit } from '../api.js';
@@ -23,6 +24,7 @@ girisFotografi();
 sayaclariYukle();
 hayvanlariYukle();
 acilIlanlariYukle();
+sahiplenilenleriYukle();
 
 async function sayaclariYukle() {
   const kap = document.getElementById('sayaclar');
@@ -72,6 +74,22 @@ async function acilIlanlariYukle() {
     bolum.hidden = false;
   } catch {
     // Acil bölümü isteğe bağlıdır; hata sayfayı bozmasın
+  }
+}
+
+/** Site üzerinden sahiplenilen hayvanlar; hiç yoksa bölüm gösterilmez. */
+async function sahiplenilenleriYukle() {
+  const bolum = document.getElementById('sahiplenilen-bolum');
+  const kap = document.getElementById('sahiplenilenler');
+  try {
+    const sayfa = sayfaliYanit(await apiGet('/api/animals/sahiplenilenler', { limit: 4 }));
+    if (!sayfa.kayitlar.length) return;
+    icerikDegistir(kap, sayfa.kayitlar.map((h) => hayvanKarti(h)));
+    document.getElementById('sahiplenilen-aciklama').textContent =
+      `PatiPortal üzerinden ${sayiFormatla(sayfa.toplam)} hayvan yeni yuvasına kavuştu`;
+    bolum.hidden = false;
+  } catch {
+    // İsteğe bağlı bölüm; hata sayfayı bozmasın
   }
 }
 

@@ -5,6 +5,7 @@
 import calendar
 from datetime import date, timedelta
 
+from flask import current_app
 from flask_login import current_user
 from sqlalchemy import exists, func, not_, or_
 from sqlalchemy.orm import joinedload, selectinload
@@ -26,6 +27,7 @@ from app.sabitler import (
     IlanDurumu,
     Islem,
     KapanmaNedeni,
+    SahiplendirmeDurumu,
 )
 from app.services import dosyalar
 from app.services.asi_servisi import asilari_tam_haritasi, asilari_tam_ifadesi
@@ -74,14 +76,18 @@ def ay_once(tarih_degeri, ay):
 
 
 def _yayina_al(hayvan):
-    """İlan moderatör onayı beklemeden hemen yayına girer; herkes görebilir.
-    Kurallara aykırı ilanlar şikayet üzerine moderatör tarafından kaldırılır."""
+    """Kullanıcı ilanı moderatör onayına gider; onaylanınca yayına girer (moderasyon_servisi.ilan_onayla).
+    Moderatör/admin ilanları veya ILAN_ONAYI_ATLA açıksa ilan doğrudan yayına çıkar."""
+    hayvan.moderasyon_notu = None
+    if not (current_app.config.get("ILAN_ONAYI_ATLA") or current_user.moderator_mu):
+        hayvan.durum = IlanDurumu.ONAY_BEKLIYOR
+        logla(Islem.ILAN_ONAYA_GONDERILDI, hayvan, f"{hayvan.ad} moderatör onayına gönderildi")
+        return
     zaman = simdi()
     hayvan.durum = IlanDurumu.YAYINDA
     hayvan.yayin_tarihi = zaman
     hayvan.bitis_tarihi = zaman + timedelta(days=ILAN_SURESI_GUN)
     hayvan.hatirlatma_gonderildi = False
-    hayvan.moderasyon_notu = None
     logla(Islem.ILAN_ONAYLANDI, hayvan, f"{hayvan.ad} yayına alındı")
 
 
@@ -174,6 +180,26 @@ def hayvan_listesi(filtre, moderator_mu=False):
         "kayitlar": hayvanlari_sozluge_cevir(hayvanlar, sahip_gorunumu=moderator_mu),
         "sayfalama": sayfalama,
     }
+
+
+def sahiplenilen_hayvanlar(limit=8):
+    """Site üzerinden yuvasını bulan hayvanlar; en son teslim edilen önce (anasayfa için)."""
+    son_teslim = (
+        db.select(func.max(SahiplendirmeKaydi.yeni_sahip_onay_tarihi))
+        .where(
+            SahiplendirmeKaydi.hayvan_id == Hayvan.id,
+            SahiplendirmeKaydi.durum == SahiplendirmeDurumu.TAMAMLANDI,
+        )
+        .correlate(Hayvan)
+        .scalar_subquery()
+    )
+    sorgu = (
+        db.select(Hayvan)
+        .where(Hayvan.durum == IlanDurumu.SAHIPLENDIRILDI)
+        .order_by(son_teslim.is_(None), son_teslim.desc(), Hayvan.id.desc())
+    )
+    hayvanlar, sayfalama = sayfala(sorgu, 1, limit, YUKLEME_SECENEKLERI)
+    return {"kayitlar": hayvanlari_sozluge_cevir(hayvanlar), "sayfalama": sayfalama}
 
 
 def benim_ilanlarim(filtre):
@@ -295,8 +321,8 @@ def hayvan_durumunu_degistir(hayvan, yeni_durum):
 
 def ilan_yayinla(hayvan):
     ilan_sahibi_kontrol(hayvan)
-    if hayvan.durum not in (IlanDurumu.TASLAK, IlanDurumu.REDDEDILDI, IlanDurumu.ONAY_BEKLIYOR):
-        raise ApiHatasi("Sadece taslak veya reddedilmiş ilanlar yayına alınabilir.", 409)
+    if hayvan.durum not in (IlanDurumu.TASLAK, IlanDurumu.REDDEDILDI):
+        raise ApiHatasi("Sadece taslak veya reddedilmiş ilanlar yayına gönderilebilir.", 409)
 
     _yayina_al(hayvan)
     db.session.commit()
