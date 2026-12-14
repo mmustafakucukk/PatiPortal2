@@ -855,7 +855,8 @@ class Konusma(db.Model):
     )
 
     id = db.Column(db.Integer, primary_key=True)
-    hayvan_id = db.Column(db.Integer, db.ForeignKey("hayvanlar.id"), nullable=False, index=True)
+    # Boş (NULL) ise bir ilana bağlı olmayan "destek" konuşmasıdır: kullanıcı ↔ yönetici (İletişim sayfası)
+    hayvan_id = db.Column(db.Integer, db.ForeignKey("hayvanlar.id"), nullable=True, index=True)
     basvuru_id = db.Column(db.Integer, db.ForeignKey("sahiplendirme_basvurulari.id"), unique=True)
     kullanici_a_id = _kullanici_fk(nullable=False, index=True)
     kullanici_b_id = _kullanici_fk(nullable=False, index=True)
@@ -880,6 +881,16 @@ class Konusma(db.Model):
     def katilimci_mi(self, kullanici_id):
         return kullanici_id in (self.kullanici_a_id, self.kullanici_b_id)
 
+    @property
+    def destek_mi(self):
+        """İlana bağlı olmayan, yöneticiyle yapılan iletişim konuşması."""
+        return self.hayvan_id is None
+
+    @property
+    def konu(self):
+        """Bildirim metinlerinde kullanılan kısa konu: ilan adı ya da 'İletişim'."""
+        return self.hayvan.ad if self.hayvan else "İletişim"
+
     def karsi_taraf(self, kullanici_id):
         return self.kullanici_b if kullanici_id == self.kullanici_a_id else self.kullanici_a
 
@@ -887,7 +898,8 @@ class Konusma(db.Model):
         """`bakan_id`: listeyi gören kullanıcı (karşı taraf ona göre seçilir)."""
         return {
             "id": self.id,
-            "hayvan": self.hayvan.ozet(),
+            "hayvan": self.hayvan.ozet() if self.hayvan else None,
+            "destek": self.destek_mi,
             "basvuru_id": self.basvuru_id,
             "karsi_taraf": self.karsi_taraf(bakan_id).ozet(),
             "okunmamis": okunmamis,

@@ -33,6 +33,25 @@ class MesajGonderSemasi(Sema):
     metin = metin(1000, zorunlu=True, en_az=1)
 
 
+class DestekMesajiSemasi(Sema):
+    """İletişim sayfasından yöneticiye yazılan ilk mesaj (isteğe bağlı)."""
+    metin = metin(1000, en_az=1)
+
+
+class SohbetTeslimSemasi(Sema):
+    """Sohbetteki "Teslim ettim / Teslim aldım" düğmesi."""
+    sozlesme_onay = fields.Boolean(
+        required=True,
+        validate=_sozlesme_onay_dogrula,
+        error_messages={
+            "required": "Sahiplendirme taahhüdü onayı zorunludur.",
+            "null": "Sahiplendirme taahhüdü onayı zorunludur.",
+            "invalid": "Geçersiz onay değeri.",
+        },
+    )
+    teslim_notu = metin(1000)
+
+
 class SayfalamaSemasi(Sema):
     sayfa = tam_sayi(en_az=1, varsayilan=1)
     limit = tam_sayi(en_az=1, en_fazla=100, varsayilan=30)

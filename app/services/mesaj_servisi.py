@@ -10,7 +10,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.extensions import db
-from app.models import BulusmaOnerisi, Hayvan, Konusma, Mesaj, simdi
+from app.models import BulusmaOnerisi, Hayvan, Konusma, Kullanici, Mesaj, simdi
 from app.sabitler import (
     BildirimTuru,
     BulusmaDurumu,
@@ -18,6 +18,7 @@ from app.sabitler import (
     IlanDurumu,
     Islem,
     MesajTuru,
+    Rol,
 )
 from app.services import yazma_durumu
 from app.services.bildirim_servisi import bildirim_olustur
@@ -108,6 +109,57 @@ def konusma_baslat(animal_id):
         konusma = _konusma_getir_ve_kontrol(konusma.id)
         olusturuldu = True
 
+    okunmamis = _okunmamis_haritasi([konusma.id], current_user.id).get(konusma.id, 0)
+    return konusma.to_dict(current_user.id, okunmamis=okunmamis), olusturuldu
+
+
+def _destek_yoneticisi():
+    """İletişim mesajlarını alan yönetici: ilk etkin admin (yoksa ilk etkin moderatör)."""
+    for rol in (Rol.ADMIN, Rol.MODERATOR):
+        yonetici = db.session.scalar(
+            db.select(Kullanici)
+            .where(Kullanici.rol == rol, Kullanici.aktif.is_(True), Kullanici.askiya_alindi.is_(False))
+            .order_by(Kullanici.id)
+            .limit(1)
+        )
+        if yonetici is not None:
+            return yonetici
+    return None
+
+
+def destek_konusmasi_baslat(metin=None):
+    """
+    İletişim sayfası: kullanıcı ile yönetici arasında ilana bağlı olmayan konuşmayı açar
+    (varsa mevcut olanı döner). `metin` verilirse ilk mesaj olarak gönderilir.
+    """
+    if current_user.moderator_mu:
+        raise ApiHatasi("Yöneticiler iletişim mesajlarını Mesajlar sayfasından yanıtlar.", 400)
+    yonetici = _destek_yoneticisi()
+    if yonetici is None:
+        raise ApiHatasi("Şu an mesaj alabilecek bir yönetici bulunamadı.", 503)
+
+    a_id, b_id = Konusma.sirala(current_user.id, yonetici.id)
+    konusma = db.session.scalar(
+        db.select(Konusma).where(
+            Konusma.hayvan_id.is_(None),
+            Konusma.kullanici_a_id == a_id,
+            Konusma.kullanici_b_id == b_id,
+        )
+    )
+    olusturuldu = False
+    if konusma is None:
+        konusma = Konusma(hayvan_id=None, kullanici_a_id=a_id, kullanici_b_id=b_id)
+        db.session.add(konusma)
+        db.session.commit()
+        olusturuldu = True
+    elif konusma.kapanma_tarihi is not None:
+        konusma.kapanma_tarihi = None  # yeni soru: eski iletişim konuşması yeniden açılır
+        db.session.commit()
+
+    if metin:
+        mesaj_gonder(konusma.id, metin)
+
+    konusma = _konusma_getir_ve_kontrol(konusma.id)
     okunmamis = _okunmamis_haritasi([konusma.id], current_user.id).get(konusma.id, 0)
     return konusma.to_dict(current_user.id, okunmamis=okunmamis), olusturuldu
 
@@ -241,6 +293,8 @@ def bulusma_oner(konusma_id, veri):
     konusma = _konusma_getir_ve_kontrol(konusma_id)
     if konusma.kapanma_tarihi is not None:
         raise ApiHatasi("Kapalı bir konuşmada buluşma önerilemez.", 409)
+    if konusma.destek_mi:
+        raise ApiHatasi("İletişim konuşmasında buluşma önerilemez.", 409)
 
     karsi_taraf = konusma.karsi_taraf(current_user.id)
     engelleme_kontrol(karsi_taraf.id, "Bu kullanıcıyla buluşma planlanamaz.")
@@ -278,7 +332,7 @@ def bulusma_oner(konusma_id, veri):
     bildirim_olustur(
         karsi_taraf.id,
         BildirimTuru.BULUSMA_ONERISI,
-        f"{konusma.hayvan.ad} için buluşma önerisi",
+        f"{konusma.konu} için buluşma önerisi",
         ozet_metin,
         HedefTuru.KONUSMA,
         konusma.id,
@@ -315,7 +369,7 @@ def bulusma_yanitla(bulusma_id, yeni_durum):
         karsi_taraf.id,
         BildirimTuru.BULUSMA_ONERISI,
         f"Buluşma önerisi güncellendi ({yeni_durum.value})",
-        f"{konusma.hayvan.ad} buluşma önerisinin durumu: {yeni_durum.value}",
+        f"{konusma.konu} buluşma önerisinin durumu: {yeni_durum.value}",
         HedefTuru.KONUSMA,
         konusma.id,
     )

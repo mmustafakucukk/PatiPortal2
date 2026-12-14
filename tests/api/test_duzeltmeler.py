@@ -199,11 +199,11 @@ def _ilan_govdesi(veri):
     return {"ad": "Yeni Dost", "tur_id": veri.kedi_id, "cinsiyet": "erkek", "sehir": "Konya", "yaklasik_yas_ay": 6}
 
 
-def test_ilan_onayi_varsayilan_olarak_gerekli(mehmet_istemci, ziyaretci, veri):
+def test_ilan_varsayilan_olarak_dogrudan_yayinlanir(mehmet_istemci, ziyaretci, veri):
     yanit = mehmet_istemci.post("/api/animals", json=_ilan_govdesi(veri))
     assert yanit.status_code == 201
-    assert yanit.get_json()["veri"]["durum"] == "onay_bekliyor"
-    assert ziyaretci.get(f"/api/animals/{yanit.get_json()['veri']['id']}").status_code == 404
+    assert yanit.get_json()["veri"]["durum"] == "yayinda"
+    assert ziyaretci.get(f"/api/animals/{yanit.get_json()['veri']['id']}").status_code == 200
 
 
 def test_ilan_onayi_atlanirsa_ilan_herkese_gorunur(app, mehmet_istemci, zeynep_istemci, ziyaretci, veri):

@@ -5,14 +5,15 @@ Kullanım:
     flask --app app:create_app seed
     flask --app app:create_app seed --sifirla      (sadece geliştirme/test ortamında)
 
-Senaryo (hayvan_fotograflari dışındaki tüm tablolar dolar; fotoğraf dosyası olmadığından arayüz yer tutucu gösterir):
+Senaryo (yayındaki 3 ilanın fotoğrafı internetten indirilir; --fotografsiz ile atlanır):
 - Ayşe (Konya) ilan veriyor: Pamuk (yayında), Duman (acil), Fındık (rezerve, teslim onayı bekleniyor),
   Badem (kapatıldı). Zeynep'ten Boncuk'u sahiplenmiş; karşılıklı değerlendirme yapılmış.
-- Zeynep (İstanbul) ilan veriyor: Karabaş (yayında, aşısı gecikmiş), Boncuk (sahiplendirildi),
+- Zeynep (İstanbul) ilan veriyor: Cıvıl (sultan papağanı, yayında), Boncuk (sahiplendirildi),
   Tarçın (taslak). Pamuk'a başvurmuş.
-- Mehmet (Konya) başvuran: Fındık'a başvurusu onaylandı, buluşma kabul edildi; Karabaş'a başvurdu.
-- Can (Ankara) yeni kullanıcı: Limon onay bekliyor, ücretli satış ilanı reddedildi ve şikayet edildi.
+- Mehmet (Konya) başvuran: Fındık'a başvurusu onaylandı, buluşma kabul edildi; Cıvıl'a başvurdu.
+- Can (Ankara) yeni kullanıcı: Limon taslakta, ücretli satış ilanı reddedildi ve şikayet edildi.
 - Elif e-postasını henüz doğrulamamış (doğrulama token'ı var).
+Aşı türleri ve türlere göre aşı karnesi listesi app/ornek_veri.py → ASI_PLANI'ndan gelir.
 """
 
 from datetime import date, timedelta
@@ -21,10 +22,13 @@ import click
 
 from app.extensions import db
 from app.models import (
-    AsiGerekliligi, AsiTuru, Bildirim, BulusmaOnerisi, Degerlendirme, Engelleme, EpostaTokeni,
+    Bildirim, BulusmaOnerisi, Degerlendirme, Engelleme, EpostaTokeni,
     Favori, Hayvan, HayvanAsisi, HayvanTuru, IslemKaydi, KaraListe, KayitliArama, Konusma,
     Kullanici, KullaniciDeneyimi, Mesaj, SahiplendirmeBasvurusu, SahiplendirmeGuncellemesi,
     SahiplendirmeKaydi, Sikayet, simdi,
+)
+from app.ornek_veri import (
+    ORNEK_FOTOGRAFLAR, anasayfa_fotografini_indir, asi_planini_uygula, asi_turu, ornek_fotograf_ekle,
 )
 from app.sabitler import (
     KULLANIM_SARTLARI_SURUMU, SAHIPLENDIRME_SOZLESMESI_SURUMU, AsiBeyani, BasvuruDurumu,
@@ -123,22 +127,14 @@ def veritabanini_doldur(sifirla=False):
 
     # ---------------------------------------------------------- türler ve aşılar
     kedi, kopek, kus, tavsan = (HayvanTuru(ad=a) for a in ("Kedi", "Köpek", "Kuş", "Tavşan"))
-    kedi_karma = AsiTuru(ad="Kedi Karma", aciklama="Panlökopeni, herpes ve calici virüslerine karşı.")
-    kopek_karma = AsiTuru(ad="Köpek Karma", aciklama="Distemper, parvo, hepatit ve parainfluenzaya karşı.")
-    kuduz = AsiTuru(ad="Kuduz", aciklama="Yasal olarak zorunlu kuduz aşısı.")
-    ic_parazit = AsiTuru(ad="İç Parazit", aciklama="İç parazit ilacı.")
-    dis_parazit = AsiTuru(ad="Dış Parazit", aciklama="Pire ve kene uygulaması.")
-    losemi = AsiTuru(ad="Lösemi (FeLV)", aciklama="Kedi lösemi virüsüne karşı.")
-    db.session.add_all([kedi, kopek, kus, tavsan, kedi_karma, kopek_karma, kuduz, ic_parazit, dis_parazit, losemi])
-    db.session.add_all([
-        AsiGerekliligi(hayvan_turu=kedi, asi_turu=kedi_karma, tekrar_araligi_gun=365),
-        AsiGerekliligi(hayvan_turu=kedi, asi_turu=kuduz, tekrar_araligi_gun=365),
-        AsiGerekliligi(hayvan_turu=kedi, asi_turu=ic_parazit, tekrar_araligi_gun=90),
-        AsiGerekliligi(hayvan_turu=kopek, asi_turu=kopek_karma, tekrar_araligi_gun=365),
-        AsiGerekliligi(hayvan_turu=kopek, asi_turu=kuduz, tekrar_araligi_gun=365),
-        AsiGerekliligi(hayvan_turu=kopek, asi_turu=ic_parazit, tekrar_araligi_gun=90),
-        AsiGerekliligi(hayvan_turu=kopek, asi_turu=dis_parazit, tekrar_araligi_gun=30),
-    ])
+    db.session.add_all([kedi, kopek, kus, tavsan])
+    db.session.flush()
+    asi_planini_uygula()  # türlere göre aşı karnesi (Kedi, Köpek, Kuş, Tavşan)
+    kedi_karma = asi_turu("Kedi Karma (FVRCP)")
+    kopek_karma = asi_turu("Köpek Karma (DHPPi+L)")
+    kuduz = asi_turu("Kuduz")
+    ic_parazit = asi_turu("İç Parazit")
+    dis_parazit = asi_turu("Dış Parazit")
 
     # ---------------------------------------------------------- kullanıcılar
     admin = _kullanici("Sistem Yöneticisi", "admin@patiportal.local", "Admin1234!", Rol.ADMIN,
@@ -176,6 +172,9 @@ def veritabanini_doldur(sifirla=False):
                           aciklama="Ailemin köpeğine yıllarca baktım."),
         KullaniciDeneyimi(kullanici=mehmet, hayvan_turu=kedi, sure_ay=12, hala_yaninda=False),
         KullaniciDeneyimi(kullanici=can, diger_tur="Hamster", sure_ay=18, hala_yaninda=True),
+        # Tamamlanan sahiplendirme: Boncuk, Ayşe'nin bakım deneyimine eklenir
+        KullaniciDeneyimi(kullanici=ayse, hayvan_turu=kopek, sure_ay=1, hala_yaninda=True,
+                          aciklama="PatiPortal'dan sahiplendi: Boncuk (Terrier kırması)"),
     ])
     db.session.flush()  # konuşmalar için kullanıcı id'leri gerekiyor
 
@@ -192,7 +191,7 @@ def veritabanini_doldur(sifirla=False):
     )
     duman = _ilan(
         ayse, kedi, "Duman", IlanDurumu.YAYINDA, zaman, yayin_gun_once=3,
-        cinsiyet=Cinsiyet.ERKEK, dogum_tarihi=_ay_once(bugun, 4), dogum_tarihi_tahmini=True,
+        cins="British Shorthair", cinsiyet=Cinsiyet.ERKEK, dogum_tarihi=_ay_once(bugun, 4), dogum_tarihi_tahmini=True,
         asi_beyani=AsiBeyani.EKSIK, sehir="Konya", ilce="Selçuklu", acil=True,
         sahiplendirme_nedeni="Annesiz bulundu, acil yuva aranıyor.",
         karakter_notu="Oyuncu ve meraklı.", goruntulenme_sayisi=58,
@@ -208,13 +207,16 @@ def veritabanini_doldur(sifirla=False):
         cinsiyet=Cinsiyet.BILINMIYOR, sehir="Konya", ilce="Selçuklu",
         kapanma_nedeni=KapanmaNedeni.SAHIBI_KAPATTI, goruntulenme_sayisi=40,
     )
-    karabas = _ilan(
-        zeynep, kopek, "Karabaş", IlanDurumu.YAYINDA, zaman, yayin_gun_once=15,
-        cins="Kangal kırması", cinsiyet=Cinsiyet.ERKEK, dogum_tarihi=_ay_once(bugun, 36),
-        dogum_tarihi_tahmini=True, kisirlastirildi=True, asi_beyani=AsiBeyani.EKSIK,
-        uyum_cocuk=Uyum.EVET, uyum_diger_hayvan=Uyum.HAYIR, sehir="İstanbul", ilce="Kadıköy",
-        sahiplendirme_nedeni="Daireye taşındım, büyük köpek için bahçe gerekiyor.",
-        ev_ortami_notu="Bahçeli ev şart.", goruntulenme_sayisi=95,
+    civil = _ilan(
+        zeynep, kus, "Cıvıl", IlanDurumu.YAYINDA, zaman, yayin_gun_once=15,
+        cins="Sultan papağanı", cinsiyet=Cinsiyet.ERKEK, dogum_tarihi=_ay_once(bugun, 30),
+        dogum_tarihi_tahmini=True, asi_beyani=AsiBeyani.TAM,
+        uyum_cocuk=Uyum.EVET, uyum_diger_hayvan=Uyum.BILINMIYOR, sehir="İstanbul", ilce="Kadıköy",
+        saglik_durumu="Sağlıklı, tüyleri parlak. Düzenli veteriner kontrolünde.",
+        karakter_notu="Islık çalmayı ve omuza konmayı seven, insana alışkın bir sultan papağanı.",
+        sahiplendirme_nedeni="Yurt dışına taşınıyorum, yanımda götüremiyorum.",
+        ev_ortami_notu="Geniş kafesi ve oyuncaklarıyla birlikte veriyorum; gün içinde kafes dışında vakit geçirebileceği bir ev arıyorum.",
+        goruntulenme_sayisi=95,
     )
     boncuk = _ilan(
         zeynep, kopek, "Boncuk", IlanDurumu.SAHIPLENDIRILDI, zaman, yayin_gun_once=45,
@@ -227,7 +229,7 @@ def veritabanini_doldur(sifirla=False):
         cinsiyet=Cinsiyet.ERKEK, sehir="İstanbul", ilce="Kadıköy",
     )
     limon = _ilan(
-        can, kus, "Limon", IlanDurumu.ONAY_BEKLIYOR, zaman,
+        can, kus, "Limon", IlanDurumu.TASLAK, zaman,
         cins="Muhabbet kuşu", cinsiyet=Cinsiyet.ERKEK, dogum_tarihi=_ay_once(bugun, 8),
         sehir="Ankara", ilce="Çankaya", sahiplendirme_nedeni="Taşınıyorum.",
     )
@@ -237,7 +239,7 @@ def veritabanini_doldur(sifirla=False):
         sahiplendirme_nedeni="Yavrular 5.000 TL, kapora ile ayırtılır.",
         moderator=moderator, moderasyon_notu="Ücretli satış ilanları yasaktır.",
     )
-    db.session.add_all([pamuk, duman, findik, badem, karabas, boncuk, tarcin, limon, satilik])
+    db.session.add_all([pamuk, duman, findik, badem, civil, boncuk, tarcin, limon, satilik])
 
     # ---------------------------------------------------------- aşı kayıtları
     def asi(hayvan, tur, gun_once, aralik, yer="Selçuklu Veteriner Kliniği"):
@@ -255,9 +257,10 @@ def veritabanini_doldur(sifirla=False):
         asi(findik, kedi_karma, 200, 365),
         asi(findik, kuduz, 200, 365),
         asi(findik, ic_parazit, 30, 90),
-        asi(karabas, kuduz, 380, 365, yer="Kadıköy Hayvan Hastanesi"),  # gecikmiş
-        asi(karabas, kopek_karma, 300, 365, yer="Kadıköy Hayvan Hastanesi"),
+        asi(civil, ic_parazit, 40, 180, yer="Kadıköy Hayvan Hastanesi"),
+        asi(civil, dis_parazit, 40, 90, yer="Kadıköy Hayvan Hastanesi"),
         asi(boncuk, kuduz, 150, 365, yer="Kadıköy Hayvan Hastanesi"),
+        asi(boncuk, kopek_karma, 150, 365, yer="Kadıköy Hayvan Hastanesi"),
     ])
     db.session.flush()
 
@@ -282,10 +285,10 @@ def veritabanini_doldur(sifirla=False):
         pamuk, can, BasvuruDurumu.GERI_CEKILDI, 4, "Kedi sahiplenmek istiyorum, evim uygun.",
         ev_tipi="Daire",
     )
-    karabas_mehmet = basvuru(
-        karabas, mehmet, BasvuruDurumu.BEKLEMEDE, 1,
-        "Bahçeli müstakil evde yaşıyorum, daha önce büyük köpek baktım.",
-        ev_tipi="Bahçeli müstakil ev", evde_cocuk_var=True, evde_baska_hayvan_var=False,
+    civil_mehmet = basvuru(
+        civil, mehmet, BasvuruDurumu.BEKLEMEDE, 1,
+        "Evden çalışıyorum, Cıvıl gün boyu yalnız kalmaz. Geniş ve aydınlık bir salonum var.",
+        ev_tipi="Daire", evde_cocuk_var=True, evde_baska_hayvan_var=False,
     )
     findik_mehmet = basvuru(
         findik, mehmet, BasvuruDurumu.ONAYLANDI, 12,
@@ -354,8 +357,8 @@ def veritabanini_doldur(sifirla=False):
     _mesaj(k_pamuk, zeynep, "Bu arada isterseniz 0555 222 33 44'ten de arayabilirsiniz.",
            gun(2) + timedelta(minutes=5), okundu=False, uyari_var=True)  # onaydan önce telefon paylaşımı
 
-    k_karabas = _konusma(karabas, zeynep, mehmet, gun(1), basvuru=karabas_mehmet)
-    _mesaj(k_karabas, mehmet, "Karabaş'ı hafta sonu görmeye gelebilir miyim?", gun(1), okundu=False)
+    k_civil = _konusma(civil, zeynep, mehmet, gun(1), basvuru=civil_mehmet)
+    _mesaj(k_civil, mehmet, "Cıvıl'ı hafta sonu görmeye gelebilir miyim?", gun(1), okundu=False)
 
     k_boncuk = _konusma(boncuk, ayse, zeynep, gun(32), basvuru=boncuk_ayse)
     _mesaj(k_boncuk, ayse, "Boncuk için başvurdum, sorularınız varsa yanıtlarım.", gun(30))
@@ -366,7 +369,7 @@ def veritabanini_doldur(sifirla=False):
     # ---------------------------------------------------------- favoriler, aramalar, engelleme
     db.session.add_all([
         Favori(kullanici_id=mehmet.id, hayvan=pamuk, tarih=gun(5)),
-        Favori(kullanici_id=mehmet.id, hayvan=karabas, tarih=gun(4)),
+        Favori(kullanici_id=mehmet.id, hayvan=civil, tarih=gun(4)),
         Favori(kullanici_id=zeynep.id, hayvan=duman, tarih=gun(2)),
     ])
     arama = KayitliArama(kullanici_id=mehmet.id, ad="Konya'da kedi", son_bildirim_tarihi=gun(3))
@@ -403,7 +406,7 @@ def veritabanini_doldur(sifirla=False):
              HedefTuru.BASVURU, findik_mehmet.id, okundu=True, gun_once=10)
     bildirim(mehmet, BildirimTuru.TESLIM_ONAYI_BEKLENIYOR, "Fındık'ı teslim aldıysanız onaylayın",
              HedefTuru.SAHIPLENDIRME, findik_kayit.id, gun_once=1)
-    bildirim(zeynep, BildirimTuru.YENI_MESAJ, "Mehmet size mesaj gönderdi", HedefTuru.KONUSMA, k_karabas.id, gun_once=1)
+    bildirim(zeynep, BildirimTuru.YENI_MESAJ, "Mehmet size mesaj gönderdi", HedefTuru.KONUSMA, k_civil.id, gun_once=1)
     bildirim(zeynep, BildirimTuru.YENI_DEGERLENDIRME, "Ayşe sizi değerlendirdi", HedefTuru.KULLANICI,
              zeynep.id, okundu=True, gun_once=19)
     bildirim(can, BildirimTuru.BASVURU_KAPANDI, "Fındık başka bir aileye verildi", HedefTuru.HAYVAN, findik.id, gun_once=10)
@@ -425,10 +428,24 @@ def veritabanini_doldur(sifirla=False):
     return True
 
 
+def ornek_fotograflari_indir(yazdir=print):
+    """Yayındaki örnek ilanlara (Pamuk, Duman, Cıvıl) Wikimedia Commons'tan fotoğraf ekler."""
+    anasayfa_fotografini_indir(yazdir)
+    for ad in ORNEK_FOTOGRAFLAR:
+        hayvan = db.session.scalar(db.select(Hayvan).where(Hayvan.ad == ad))
+        if hayvan is not None and ornek_fotograf_ekle(hayvan, yazdir):
+            db.session.commit()
+
+
 def cli_komutlarini_kaydet(app):
+    from app.ornek_veri import cli_komutunu_kaydet
+
+    cli_komutunu_kaydet(app)  # flask guncelle
+
     @app.cli.command("seed")
     @click.option("--sifirla", is_flag=True, help="Tabloları sıfırlayıp örnek verileri yeniden yükler.")
-    def seed_komutu(sifirla):
+    @click.option("--fotografsiz", is_flag=True, help="Örnek ilanlar için internetten fotoğraf indirme.")
+    def seed_komutu(sifirla, fotografsiz):
         """Geliştirme ortamı için örnek veritabanı kayıtlarını oluşturur."""
         if sifirla and not (app.debug or app.testing):
             raise click.ClickException("Canlı (production) ortamda --sifirla kullanılamaz.")
@@ -437,6 +454,9 @@ def cli_komutlarini_kaydet(app):
             click.echo("Veritabanında zaten kayıt var. Yeniden yüklemek için --sifirla kullanın.")
             return
 
+        if not fotografsiz:
+            click.echo("Örnek ilan fotoğrafları indiriliyor…")
+            ornek_fotograflari_indir(click.echo)
         click.echo("Örnek veriler başarıyla yüklendi. Test hesapları:")
         for rol, email, sifre in SEED_HESAPLARI:
             click.echo(f"  {rol:<30} {email:<30} / {sifre}")
