@@ -87,6 +87,47 @@ export function hayvanKarti(h, { konumGoster = true, kisir = true, href = null, 
   return el('div', { class: 'hayvan-karti-kap' }, [kart, favoriDugmesi(h.id, { ad: h.ad })]);
 }
 
+const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+/** "2026-10-03T…" → "Ekim 2026'da" (bulunma eki yılın okunuşuna göre: 2025'te, 2026'da, 2027'de) */
+export function ayYilMetni(iso) {
+  const tarih = iso ? new Date(iso) : null;
+  if (!tarih || Number.isNaN(tarih.getTime())) return '';
+  const yil = tarih.getFullYear();
+  const birler = ['', 'de', 'de', 'te', 'te', 'te', 'da', 'de', 'de', 'da'];
+  const onlar = ['de', 'da', 'de', 'da', 'ta', 'de', 'ta', 'te', 'de', 'da']; // bin, on, yirmi, otuz…
+  const ek = yil % 10 ? birler[yil % 10] : onlar[Math.floor(yil / 10) % 10];
+  return `${AYLAR[tarih.getMonth()]} ${yil}'${ek}`;
+}
+
+/**
+ * "Yuvasını bulanlar" kartı (anasayfa): sahiplendirilmiş hayvan, renkli fotoğraf ve
+ * "Yuvasını buldu" rozeti ile. h.yuvaya_kavusma_tarihi varsa "Ekim 2026'da yeni ailesine kavuştu" yazar.
+ */
+export function yuvaKarti(h) {
+  const foto = kapakUrl(h);
+  const ayYil = ayYilMetni(h.yuvaya_kavusma_tarihi);
+  return el('a', { class: 'hayvan-karti yuva-karti', href: `/hayvan.html?id=${encodeURIComponent(h.id)}` }, [
+    el('div', { class: 'hayvan-karti-foto' }, [
+      el('img', {
+        src: foto || FOTOGRAF_YOK,
+        alt: foto ? `${h.ad} (${turBasligi(h)}) fotoğrafı` : '',
+        loading: 'lazy', decoding: 'async', width: '600', height: '400'
+      }),
+      el('span', { class: 'rozet rozet-basari yuva-karti-rozet' }, [ikon('kalp'), 'Yuvasını buldu'])
+    ]),
+    el('div', { class: 'hayvan-karti-govde' }, [
+      el('div', { class: 'hayvan-karti-ust' }, [el('h3', { class: 'hayvan-karti-ad', text: h.ad })]),
+      el('span', { class: 'hayvan-karti-bilgi', text: [turAdi(h), h.cins].filter(Boolean).join(' · ') || '—' }),
+      el('span', { class: 'hayvan-karti-kurum yuva-karti-tarih' }, [
+        ikon('ev'),
+        ayYil ? `${ayYil} yeni ailesine kavuştu` : 'Yeni ailesine kavuştu'
+      ]),
+      konumMetni(h) && el('span', { class: 'hayvan-karti-kurum' }, [ikon('konum'), konumMetni(h)])
+    ])
+  ]);
+}
+
 /**
  * Küçük hayvan özeti (başvuru formu, hesabım kartları):
  *   [foto] Pamuk · Kedi · Dişi · 2 yaşında · Konya, Selçuklu

@@ -1227,6 +1227,17 @@ a.hayvan-karti:hover,
   height: 16px;
 }
 
+/* "Yuvasını bulanlar" kartı (anasayfa): fotoğraf renkli kalır, yeşil rozet */
+.yuva-karti-rozet .ikon {
+  width: 14px;
+  height: 14px;
+}
+
+.yuva-karti-tarih {
+  color: var(--basari);
+  font-weight: 500;
+}
+
 /* Rezerve / sahiplendirildi hayvanlar soluk görünür */
 .hayvan-karti-soluk .hayvan-karti-foto img {
   filter: grayscale(0.5);
@@ -4231,7 +4242,7 @@ a.hayvan-karti:hover .hayvan-karti-ad {
   margin: 0;
   overflow: hidden;
   border-radius: 24px;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 16 / 9;  /* anasayfa-kediler.jpg 16:9; kedi yavruları kırpılmasın */
   background: var(--yer-1);
 }
 
@@ -4248,7 +4259,6 @@ a.hayvan-karti:hover .hayvan-karti-ad {
 
 @media (min-width: 1024px) {
   .giris-ic { grid-template-columns: minmax(0, 1fr) minmax(0, 600px); gap: 56px; }
-  .giris-foto { aspect-ratio: 5 / 4; }
 }
 
 /* --- Anasayfa: sayaç şeridi (kutusuz) --- */

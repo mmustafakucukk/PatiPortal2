@@ -3,10 +3,11 @@
 
 GET    /api/animals              Herkes               Yayındaki ilanları filtreler/listeler
 GET    /api/animals/benim        Giriş yapmış         Kullanıcının kendi ilanları (tüm durumlar)
+GET    /api/animals/yuvasini-bulanlar Herkes          Sahiplendirilmiş hayvanlar (anasayfa, ?limit=1–12)
 GET    /api/animals/<id>         Herkes               İlan detayı
-POST   /api/animals              Doğrulanmış kull.    Yeni ilan oluşturur (taslak veya yayın/onay)
+POST   /api/animals              Doğrulanmış kull.    Yeni ilan oluşturur (taslak veya moderatör onayına)
 PUT    /api/animals/<id>         İlan sahibi          İlanı günceller
-POST   /api/animals/<id>/yayinla İlan sahibi          Taslak/reddedilmiş ilanı yayına gönderir
+POST   /api/animals/<id>/yayinla İlan sahibi          Taslak/reddedilmiş ilanı moderatör onayına gönderir
 POST   /api/animals/<id>/kapat   İlan sahibi          İlanı kapatır
 POST   /api/animals/<id>/yenile  İlan sahibi          İlan süresini 60 gün uzatır
 DELETE /api/animals/<id>         İlan sahibi          Başvurusu/konuşması yoksa kalıcı siler
@@ -36,6 +37,16 @@ def hayvan_listele():
 def benim_ilanlarim():
     filtre = dogrula(HayvanFiltreSemasi, sorgu_parametreleri(request.args))
     return basarili_yanit(hayvan_servisi.benim_ilanlarim(filtre))
+
+
+@animals_bp.get("/yuvasini-bulanlar")
+def yuvasini_bulanlar():
+    try:
+        limit = int(request.args.get("limit", 8))
+    except (TypeError, ValueError):
+        limit = 8
+    limit = max(1, min(limit, 12))
+    return basarili_yanit(hayvan_servisi.yuvasini_bulanlar(limit))
 
 
 @animals_bp.get("/<int:hayvan_id>")

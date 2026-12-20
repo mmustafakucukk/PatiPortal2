@@ -1,14 +1,15 @@
 // =============================================================================
-// sayfalar/anasayfa.js – Anasayfa: sayaçlar, acil yuva arayanlar, en yeni ilanlar
-//   GET /api/stats/public  → yayindaki_ilan, sahiplendirilen_hayvan, aktif_kullanici, acil_ilan
-//   GET /api/animals       → yayındaki ilanlar
+// sayfalar/anasayfa.js – Anasayfa: sayaçlar, acil yuva arayanlar, en yeni ilanlar, yuvasını bulanlar
+//   GET /api/stats/public              → yayindaki_ilan, sahiplendirilen_hayvan, aktif_kullanici, acil_ilan
+//   GET /api/animals                   → yayındaki ilanlar
+//   GET /api/animals/yuvasini-bulanlar → sahiplendirilmiş hayvanlar (en son yuvasına kavuşan önce)
 // =============================================================================
 import { el, icerikDegistir } from '../dom.js';
 import { apiGet, sayfaliYanit } from '../api.js';
 import { ustMenuyuYerlestir, altBilgiyiYerlestir } from '../layout.js';
 import { yayindakiIlanParametresi } from '../auth.js';
 import { yukleniyorGoster, hataGoster, bosDurumGoster, hataMetni, sayiFormatla } from '../ui.js';
-import { hayvanKarti } from '../kartlar.js';
+import { hayvanKarti, yuvaKarti } from '../kartlar.js';
 
 const SAYACLAR = [
   { anahtar: 'yayindaki_ilan', etiket: 'Yuva arayan hayvan' },
@@ -19,10 +20,10 @@ const SAYACLAR = [
 
 ustMenuyuYerlestir();
 altBilgiyiYerlestir();
-girisFotografi();
 sayaclariYukle();
 hayvanlariYukle();
 acilIlanlariYukle();
+yuvasiniBulanlariYukle();
 
 async function sayaclariYukle() {
   const kap = document.getElementById('sayaclar');
@@ -75,16 +76,19 @@ async function acilIlanlariYukle() {
   }
 }
 
-/**
- * Giriş fotoğrafı önce sunucudaki kopyadan (flask guncelle indirir) yüklenir;
- * dosya yoksa asıl adresinden (catrescues.org) gösterilir.
- */
-function girisFotografi() {
-  const img = document.getElementById('giris-foto');
-  if (!img?.dataset.yedek) return;
-  const yedegeGec = () => {
-    if (img.src !== img.dataset.yedek) img.src = img.dataset.yedek;
-  };
-  if (img.complete && img.naturalWidth === 0) yedegeGec();
-  else img.addEventListener('error', yedegeGec, { once: true });
+/** Sahiplendirilmiş hayvan yoksa bölüm hiç gösterilmez. */
+async function yuvasiniBulanlariYukle() {
+  const bolum = document.getElementById('yuva-bulan-bolum');
+  const kap = document.getElementById('yuva-bulanlar');
+  try {
+    const veri = await apiGet('/api/animals/yuvasini-bulanlar', { limit: 8 });
+    const kayitlar = veri?.kayitlar || [];
+    if (!kayitlar.length) return;
+    icerikDegistir(kap, kayitlar.map((h) => yuvaKarti(h)));
+    document.getElementById('yuva-bulan-sayi').textContent =
+      `Bugüne kadar ${sayiFormatla(veri.toplam ?? kayitlar.length)} dostumuz yuvasını buldu`;
+    bolum.hidden = false;
+  } catch {
+    // İsteğe bağlı bölüm; hata sayfayı bozmasın
+  }
 }
