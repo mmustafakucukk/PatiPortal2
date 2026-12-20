@@ -5,13 +5,16 @@ Kullanım:
     flask --app app:create_app seed
     flask --app app:create_app seed --sifirla      (sadece geliştirme/test ortamında)
 
-Senaryo (yayındaki 3 ilanın fotoğrafı internetten indirilir; --fotografsiz ile atlanır):
-- Ayşe (Konya) ilan veriyor: Pamuk (yayında), Duman (acil), Fındık (rezerve, teslim onayı bekleniyor),
-  Badem (kapatıldı). Zeynep'ten Boncuk'u sahiplenmiş; karşılıklı değerlendirme yapılmış.
-- Zeynep (İstanbul) ilan veriyor: Cıvıl (sultan papağanı, yayında), Boncuk (sahiplendirildi),
-  Tarçın (taslak). Pamuk'a başvurmuş.
+Senaryo (örnek ilan fotoğrafları app/ornek_fotograflar/ klasöründen eklenir; --fotografsiz ile atlanır):
+- Ayşe (Konya) ilan veriyor: Pamuk (yayında), Duman (acil), Pofuduk (tavşan, yayında), Fındık (rezerve,
+  teslim onayı bekleniyor), Badem (kapatıldı). Zeynep'ten Boncuk'u, Mehmet'ten Karamel'i sahiplenmiş;
+  Minnoş'u Mehmet'e sahiplendirmiş.
+- Zeynep (İstanbul) ilan veriyor: Cıvıl (sultan papağanı, yayında), Melek (yayında),
+  Boncuk (sahiplendirildi), Tarçın (taslak). Pamuk'a başvurmuş.
 - Mehmet (Konya) başvuran: Fındık'a başvurusu onaylandı, buluşma kabul edildi; Cıvıl'a başvurdu.
-- Can (Ankara) yeni kullanıcı: Limon taslakta, ücretli satış ilanı reddedildi ve şikayet edildi.
+  Paşa (köpek) ilanı yayında.
+- Can (Ankara) yeni kullanıcı: Limon moderatör onayı bekliyor, ücretli satış ilanı reddedildi ve şikayet edildi.
+- Yeni ilanlar moderatör onayından sonra yayına girer (bkz. config.ILAN_ONAYI_ATLA).
 - Elif e-postasını henüz doğrulamamış (doğrulama token'ı var).
 Aşı türleri ve türlere göre aşı karnesi listesi app/ornek_veri.py → ASI_PLANI'ndan gelir.
 """
@@ -28,7 +31,8 @@ from app.models import (
     SahiplendirmeKaydi, Sikayet, simdi,
 )
 from app.ornek_veri import (
-    ORNEK_FOTOGRAFLAR, anasayfa_fotografini_indir, asi_planini_uygula, asi_turu, ornek_fotograf_ekle,
+    asi_planini_uygula, asi_turu, ornek_fotograflarini_ekle,
+    ornek_ilanlari_ekle, sahiplendirme_deneyimlerini_tamamla,
 )
 from app.sabitler import (
     KULLANIM_SARTLARI_SURUMU, SAHIPLENDIRME_SOZLESMESI_SURUMU, AsiBeyani, BasvuruDurumu,
@@ -191,14 +195,14 @@ def veritabanini_doldur(sifirla=False):
     )
     duman = _ilan(
         ayse, kedi, "Duman", IlanDurumu.YAYINDA, zaman, yayin_gun_once=3,
-        cins="British Shorthair", cinsiyet=Cinsiyet.ERKEK, dogum_tarihi=_ay_once(bugun, 4), dogum_tarihi_tahmini=True,
-        asi_beyani=AsiBeyani.EKSIK, sehir="Konya", ilce="Selçuklu", acil=True,
-        sahiplendirme_nedeni="Annesiz bulundu, acil yuva aranıyor.",
-        karakter_notu="Oyuncu ve meraklı.", goruntulenme_sayisi=58,
+        cins="British Shorthair", cinsiyet=Cinsiyet.ERKEK, dogum_tarihi=_ay_once(bugun, 36), dogum_tarihi_tahmini=True,
+        kisirlastirildi=True, asi_beyani=AsiBeyani.EKSIK, sehir="Konya", ilce="Selçuklu", acil=True,
+        sahiplendirme_nedeni="Yeni ev sahibim evcil hayvan istemiyor; ay sonuna kadar yuva bulmam gerekiyor.",
+        karakter_notu="Sakin, uysal ve kucak seven bir erkek kedi.", goruntulenme_sayisi=58,
     )
     findik = _ilan(
         ayse, kedi, "Fındık", IlanDurumu.REZERVE, zaman, yayin_gun_once=25,
-        cins="Van kedisi", cinsiyet=Cinsiyet.DISI, dogum_tarihi=_ay_once(bugun, 12),
+        cins="Van kedisi", cinsiyet=Cinsiyet.DISI, dogum_tarihi=_ay_once(bugun, 5), dogum_tarihi_tahmini=True,
         kisirlastirildi=True, asi_beyani=AsiBeyani.TAM, sehir="Konya", ilce="Selçuklu",
         sahiplendirme_nedeni="Alerji nedeniyle bakamıyoruz.", goruntulenme_sayisi=210,
     )
@@ -228,8 +232,8 @@ def veritabanini_doldur(sifirla=False):
         zeynep, kedi, "Tarçın", IlanDurumu.TASLAK, zaman,
         cinsiyet=Cinsiyet.ERKEK, sehir="İstanbul", ilce="Kadıköy",
     )
-    limon = _ilan(
-        can, kus, "Limon", IlanDurumu.TASLAK, zaman,
+    limon = _ilan(  # yeni ilan: moderatör onayı bekliyor
+        can, kus, "Limon", IlanDurumu.ONAY_BEKLIYOR, zaman,
         cins="Muhabbet kuşu", cinsiyet=Cinsiyet.ERKEK, dogum_tarihi=_ay_once(bugun, 8),
         sehir="Ankara", ilce="Çankaya", sahiplendirme_nedeni="Taşınıyorum.",
     )
@@ -254,8 +258,8 @@ def veritabanini_doldur(sifirla=False):
         asi(pamuk, kuduz, 100, 365),
         asi(pamuk, ic_parazit, 85, 90),             # 5 gün sonra: "yaklaşıyor"
         asi(duman, ic_parazit, 2, 90),
-        asi(findik, kedi_karma, 200, 365),
-        asi(findik, kuduz, 200, 365),
+        asi(findik, kedi_karma, 60, 365),
+        asi(findik, kuduz, 45, 365),
         asi(findik, ic_parazit, 30, 90),
         asi(civil, ic_parazit, 40, 180, yer="Kadıköy Hayvan Hastanesi"),
         asi(civil, dis_parazit, 40, 90, yer="Kadıköy Hayvan Hastanesi"),
@@ -425,16 +429,17 @@ def veritabanini_doldur(sifirla=False):
     ])
 
     db.session.commit()
+
+    # Yayındaki diğer örnek ilanlar (Melek, Paşa, Pofuduk) ve yuvasını bulan hayvanlar (Minnoş, Karamel)
+    ornek_ilanlari_ekle(yazdir=lambda *_: None)
+    sahiplendirme_deneyimlerini_tamamla()
+    db.session.commit()
     return True
 
 
-def ornek_fotograflari_indir(yazdir=print):
-    """Yayındaki örnek ilanlara (Pamuk, Duman, Cıvıl) Wikimedia Commons'tan fotoğraf ekler."""
-    anasayfa_fotografini_indir(yazdir)
-    for ad in ORNEK_FOTOGRAFLAR:
-        hayvan = db.session.scalar(db.select(Hayvan).where(Hayvan.ad == ad))
-        if hayvan is not None and ornek_fotograf_ekle(hayvan, yazdir):
-            db.session.commit()
+def ornek_fotograflari_ekle(yazdir=print):
+    """Örnek ilanlara app/ornek_fotograflar/ klasöründen fotoğraf ekler."""
+    ornek_fotograflarini_ekle(yazdir)
 
 
 def cli_komutlarini_kaydet(app):
@@ -444,7 +449,7 @@ def cli_komutlarini_kaydet(app):
 
     @app.cli.command("seed")
     @click.option("--sifirla", is_flag=True, help="Tabloları sıfırlayıp örnek verileri yeniden yükler.")
-    @click.option("--fotografsiz", is_flag=True, help="Örnek ilanlar için internetten fotoğraf indirme.")
+    @click.option("--fotografsiz", is_flag=True, help="Örnek ilanlara fotoğraf ekleme.")
     def seed_komutu(sifirla, fotografsiz):
         """Geliştirme ortamı için örnek veritabanı kayıtlarını oluşturur."""
         if sifirla and not (app.debug or app.testing):
@@ -455,8 +460,8 @@ def cli_komutlarini_kaydet(app):
             return
 
         if not fotografsiz:
-            click.echo("Örnek ilan fotoğrafları indiriliyor…")
-            ornek_fotograflari_indir(click.echo)
+            click.echo("Örnek ilan fotoğrafları ekleniyor…")
+            ornek_fotograflari_ekle(click.echo)
         click.echo("Örnek veriler başarıyla yüklendi. Test hesapları:")
         for rol, email, sifre in SEED_HESAPLARI:
             click.echo(f"  {rol:<30} {email:<30} / {sifre}")

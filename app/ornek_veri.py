@@ -1,21 +1,23 @@
 """
-Türlere göre aşı planı, örnek ilan fotoğrafları ve mevcut veritabanını yeni sürüme taşıyan
+Türlere göre aşı planı, örnek ilanlar/fotoğraflar ve mevcut veritabanını yeni sürüme taşıyan
 `flask guncelle` komutu.
 
     flask --app app:create_app guncelle            (aynı komut birden çok kez çalıştırılabilir)
     flask --app app:create_app guncelle --fotografsiz
 
 Komut şunları yapar (hepsi idempotent):
-  1. Onay bekleyen ilanları yayına alır (ilanlar artık moderatör onayı beklemez).
-  2. Kedi, Köpek, Kuş ve Tavşan için aşı türlerini ve aşı karnesi listesini düzenler.
-  3. Örnek "Karabaş" köpek ilanını kuş ilanına (Cıvıl, Sultan papağanı) çevirir.
-  4. Fotoğrafı olmayan örnek ilanlara (Pamuk, Duman, Cıvıl) internetten fotoğraf indirir.
+  1. Kedi, Köpek, Kuş ve Tavşan için aşı türlerini ve aşı karnesi listesini düzenler.
+  2. Örnek "Karabaş" köpek ilanını kuş ilanına (Cıvıl, Sultan papağanı) çevirir.
+  3. Eksik örnek ilanları ekler: yayında Melek, Paşa, Pofuduk; yuvasını bulmuş Minnoş ve Karamel.
+  4. Fotoğrafı olmayan örnek ilanlara app/ornek_fotograflar/ klasöründen fotoğraf ekler
+     (internet gerekmez).
   5. Tamamlanmış sahiplendirmelerdeki hayvanları yeni sahibin "Hayvan bakım deneyimi"ne ekler.
+
+Not: Onay bekleyen ilanlara dokunmaz; ilanlar moderatör onayından sonra yayına girer.
 """
 
-import io
-import urllib.request
 from datetime import date, timedelta
+from pathlib import Path
 
 import click
 from PIL import Image
@@ -23,9 +25,13 @@ from PIL import Image
 from app.extensions import db
 from app.models import (
     AsiGerekliligi, AsiTuru, Hayvan, HayvanAsisi, HayvanFotografi, HayvanTuru, Konusma,
-    KullaniciDeneyimi, Mesaj, SahiplendirmeKaydi, simdi,
+    Kullanici, KullaniciDeneyimi, Mesaj, SahiplendirmeBasvurusu, SahiplendirmeGuncellemesi,
+    SahiplendirmeKaydi, simdi,
 )
-from app.sabitler import Cinsiyet, IlanDurumu, SahiplendirmeDurumu, Uyum
+from app.sabitler import (
+    SAHIPLENDIRME_SOZLESMESI_SURUMU, AsiBeyani, BasvuruDurumu, Cinsiyet, IlanDurumu,
+    SahiplendirmeDurumu, Uyum,
+)
 
 # ------------------------------------------------------------------ Aşı planı
 # Tür adı → [(aşı adı, açıklama, tekrar aralığı gün)]
@@ -116,63 +122,215 @@ def asi_turu(ad):
 
 
 # ------------------------------------------------------------------ Örnek fotoğraflar
-# Wikimedia Commons (serbest lisanslı) dosyaları; ilk indirilebilen kullanılır.
-_COMMONS = "https://commons.wikimedia.org/wiki/Special:FilePath/{}?width=1200"
+# Örnek ilanların fotoğrafları proje içinde durur (app/ornek_fotograflar/, kaynaklar KAYNAKLAR.md'de).
+# İlan adı → dosya adı (uzantısız)
+ORNEK_FOTOGRAF_KLASORU = Path(__file__).resolve().parent / "ornek_fotograflar"
 ORNEK_FOTOGRAFLAR = {
-    "Pamuk": ["Cat_November_2010-1a.jpg", "Tabby_Kitten_on_Blue_Throw.jpg", "Cat_August_2010-4.jpg"],
-    "Duman": ["Gentle_Kitty_Grey_(17329152843).jpg", "Britishblue.jpg", "Surprised_young_cat.JPG"],
-    "Cıvıl": ["Cockatiel_3.jpg", "Bird-4years.jpg", "Nymphicus_hollandicus_-perching_on_wires_-Australia-6a.jpg"],
+    "Pamuk": "pamuk",
+    "Duman": "duman",
+    "Cıvıl": "civil",
+    "Fındık": "findik",
+    "Melek": "melek",
+    "Paşa": "pasa",
+    "Pofuduk": "pofuduk",
+    "Boncuk": "boncuk",
+    "Minnoş": "minnos",
+    "Karamel": "karamel",
 }
-_TARAYICI = "PatiPortal/2.1 (yerel kurulum; ornek ilan fotografi indirme)"
-ANASAYFA_FOTOGRAFI = "https://catrescues.org/wp-content/uploads/AllysKittensAdjusted.jpg"
-
-
-def anasayfa_fotografini_indir(yazdir=print):
-    """Anasayfadaki giriş fotoğrafını static/img/anasayfa-kediler.jpg olarak indirir (yoksa)."""
-    from pathlib import Path
-    from flask import current_app
-
-    hedef = Path(current_app.static_folder) / "img" / "anasayfa-kediler.jpg"
-    if hedef.exists():
-        return True
-    try:
-        resim = _resim_indir(ANASAYFA_FOTOGRAFI)
-        resim = resim.convert("RGB")
-        resim.thumbnail((1400, 1400), Image.Resampling.LANCZOS)
-        resim.save(hedef, "JPEG", quality=85)
-        yazdir("  + Anasayfa fotoğrafı indirildi")
-        return True
-    except Exception as hata:
-        yazdir(f"  ! Anasayfa fotoğrafı indirilemedi ({hata.__class__.__name__}); sayfa asıl adresten gösterecek")
-        return False
-
-
-def _resim_indir(url, zaman_asimi=20):
-    istek = urllib.request.Request(url, headers={"User-Agent": _TARAYICI})
-    with urllib.request.urlopen(istek, timeout=zaman_asimi) as yanit:  # noqa: S310 (sabit https adresleri)
-        veri = yanit.read(12 * 1024 * 1024)
-    resim = Image.open(io.BytesIO(veri))
-    resim.load()
-    return resim
-
-
+ORNEK_EPOSTA_UZANTISI = "@patiportal.local"  # seed hesapları; gerçek kullanıcı ilanlarına dokunulmaz
 def ornek_fotograf_ekle(hayvan, yazdir=print):
-    """Fotoğrafı olmayan örnek ilana Commons'tan fotoğraf indirip kapak yapar. Başarılıysa True."""
+    """Fotoğrafı olmayan örnek ilana app/ornek_fotograflar/ klasöründen kapak fotoğrafı ekler."""
     from app.services import dosyalar  # uygulama bağlamı gerekir
 
     if hayvan.fotograflar:
         return False
-    for dosya in ORNEK_FOTOGRAFLAR.get(hayvan.ad, []):
-        try:
-            resim = _resim_indir(_COMMONS.format(dosya))
-        except Exception as hata:  # ağ yok, dosya taşınmış vb.: sıradakini dene
-            yazdir(f"  ! {hayvan.ad}: {dosya} indirilemedi ({hata.__class__.__name__})")
+    dosya_adi = ORNEK_FOTOGRAFLAR.get(hayvan.ad)
+    if dosya_adi is None:
+        return False
+    yol = ORNEK_FOTOGRAF_KLASORU / f"{dosya_adi}.jpg"
+    if not yol.exists():
+        yazdir(f"  ! {hayvan.ad}: {yol.name} bulunamadı")
+        return False
+    try:
+        with Image.open(yol) as resim:
+            resim.load()
+            kok = dosyalar.hayvan_fotografi_kaydet(resim)
+    except Exception as hata:  # yükleme klasörü yok/yazılamıyor vb.: ilan fotoğrafsız kalır
+        yazdir(f"  ! {hayvan.ad}: fotoğraf eklenemedi ({hata.__class__.__name__})")
+        return False
+    hayvan.fotograflar.append(HayvanFotografi(dosya_adi=kok, kapak_mi=True, sira=0))
+    yazdir(f"  + {hayvan.ad}: fotoğraf eklendi")
+    return True
+
+
+def ornek_fotograflarini_ekle(yazdir=print):
+    """Seed hesaplarına ait, fotoğrafı olmayan örnek ilanlara fotoğraf ekler. Eklenen sayısını döndürür."""
+    hayvanlar = db.session.scalars(
+        db.select(Hayvan)
+        .join(Kullanici, Hayvan.sahip_id == Kullanici.id)
+        .where(Hayvan.ad.in_(list(ORNEK_FOTOGRAFLAR)), Kullanici.email.like(f"%{ORNEK_EPOSTA_UZANTISI}"))
+    ).all()
+    eklenen = 0
+    for hayvan in hayvanlar:
+        if ornek_fotograf_ekle(hayvan, yazdir):
+            eklenen += 1
+    db.session.commit()
+    return eklenen
+
+
+# ------------------------------------------------------------------ Örnek ilanlar ve sahiplendirmeler
+def _ay_once(gun, ay):
+    toplam = gun.year * 12 + gun.month - 1 - ay
+    return date(toplam // 12, toplam % 12 + 1, min(gun.day, 28))
+
+
+def _ornek_kullanici(ad):
+    """'ayse' → ayse@patiportal.local hesabı (yoksa None)."""
+    eposta = f"{ad}{ORNEK_EPOSTA_UZANTISI}"
+    return db.session.scalar(db.select(Kullanici).where(Kullanici.email == eposta))
+
+
+# Yayındaki yeni örnek ilanlar: (sahip, tür, yayın kaç gün önce, alanlar)
+YENI_ORNEK_ILANLAR = [
+    ("zeynep", "Kedi", 6, dict(
+        ad="Melek", cins="Üç renkli (calico)", cinsiyet=Cinsiyet.DISI, yas_ay=18,
+        kisirlastirildi=True, asi_beyani=AsiBeyani.TAM, uyum_cocuk=Uyum.EVET, uyum_diger_hayvan=Uyum.EVET,
+        sehir="İstanbul", ilce="Kadıköy", saglik_durumu="Sağlıklı, kısırlaştırıldı ve aşıları yapıldı.",
+        karakter_notu="Sakin ve insan canlısı; pencere önünde güneşlenmeye bayılıyor.",
+        sahiplendirme_nedeni="Sokakta doğdu, kışı evimde geçirdi. Kalıcı ve sevgi dolu bir yuva arıyoruz.",
+        ev_ortami_notu="Pencereleri filelenmiş bir ev olması yeterli.", goruntulenme_sayisi=72,
+    )),
+    ("mehmet", "Köpek", 4, dict(
+        ad="Paşa", cins="Melez", cinsiyet=Cinsiyet.ERKEK, yas_ay=36,
+        kisirlastirildi=True, asi_beyani=AsiBeyani.TAM, uyum_cocuk=Uyum.EVET, uyum_diger_hayvan=Uyum.BILINMIYOR,
+        sehir="Konya", ilce="Meram", saglik_durumu="Sağlıklı, veteriner kontrolünden geçti.",
+        karakter_notu="Uysal ve sadık; tasmayla yürümeyi biliyor, çocuklarla çok iyi anlaşıyor.",
+        sahiplendirme_nedeni="Sitemizde bulduk, sahibini aradık ama çıkmadı.",
+        ev_ortami_notu="Bahçeli ya da her gün yürüyüşe çıkarılabileceği bir ev arıyorum.",
+        goruntulenme_sayisi=47,
+    )),
+    ("ayse", "Tavşan", 8, dict(
+        ad="Pofuduk", cins=None, cinsiyet=Cinsiyet.ERKEK, yas_ay=12,
+        kisirlastirildi=False, asi_beyani=AsiBeyani.EKSIK, uyum_cocuk=Uyum.EVET, uyum_diger_hayvan=Uyum.BILINMIYOR,
+        sehir="Konya", ilce="Selçuklu", saglik_durumu="Sağlıklı, tüyleri düzenli taranıyor.",
+        karakter_notu="Havuç ve maydanoza bayılıyor, kucakta sakin duruyor.",
+        sahiplendirme_nedeni="Yeğenimin tavşanıydı; taşındıkları evde bakamıyorlar.",
+        ev_ortami_notu="Gün içinde kafes dışında dolaşabileceği bir ev.", goruntulenme_sayisi=39,
+    )),
+]
+
+# Yuvasını bulmuş örnek hayvanlar: (veren, yeni sahip, tür, yayın kaç gün önce, teslim kaç gün önce, alanlar)
+YENI_ORNEK_SAHIPLENDIRMELER = [
+    ("ayse", "mehmet", "Kedi", 70, 48, dict(
+        ad="Minnoş", cins="Sarman", cinsiyet=Cinsiyet.ERKEK, yas_ay=24,
+        kisirlastirildi=True, asi_beyani=AsiBeyani.TAM, uyum_cocuk=Uyum.EVET, uyum_diger_hayvan=Uyum.EVET,
+        sehir="Konya", ilce="Selçuklu", karakter_notu="Meraklı ve oyuncu, mama saatini asla kaçırmaz.",
+        sahiplendirme_nedeni="Bahçemize gelen sokak kedisiydi, eve alıştırdık.", goruntulenme_sayisi=186,
+    ), "Evden çalışıyorum, Minnoş gün boyu yalnız kalmaz. Çocuklarım da çok heyecanlı.",
+       "Minnoş yeni evine ilk günden alıştı, çocuklarla oyun oynamadan uyumuyor."),
+    ("mehmet", "ayse", "Köpek", 58, 35, dict(
+        ad="Karamel", cins="Labrador kırması", cinsiyet=Cinsiyet.DISI, yas_ay=30,
+        kisirlastirildi=True, asi_beyani=AsiBeyani.TAM, uyum_cocuk=Uyum.EVET, uyum_diger_hayvan=Uyum.EVET,
+        sehir="Konya", ilce="Meram", karakter_notu="Neşeli, top oynamaya ve yüzmeye bayılıyor.",
+        sahiplendirme_nedeni="Apartman dairesi onun için küçük kaldı, bahçeli bir ev arıyoruz.",
+        goruntulenme_sayisi=241,
+    ), "Bahçeli bir evde yaşıyorum, kedilerim köpeklere alışık. Karamel'e geniş bir bahçe bekliyor.",
+       "Karamel bahçede koşmaya doyamıyor, kedilerle de barıştı."),
+]
+
+
+def _hayvan_var_mi(sahip, ad):
+    return db.session.scalar(
+        db.select(Hayvan.id).where(Hayvan.sahip_id == sahip.id, Hayvan.ad == ad)
+    ) is not None
+
+
+def _yeni_hayvan(sahip, tur, alanlar, durum, yayin_gun_once):
+    zaman = simdi()
+    alanlar = dict(alanlar)
+    yas_ay = alanlar.pop("yas_ay", None)
+    hayvan = Hayvan(sahip_id=sahip.id, tur_id=tur.id, durum=durum, **alanlar)
+    if yas_ay is not None:
+        hayvan.dogum_tarihi = _ay_once(date.today(), yas_ay)
+        hayvan.dogum_tarihi_tahmini = True
+    hayvan.yayin_tarihi = zaman - timedelta(days=yayin_gun_once)
+    hayvan.bitis_tarihi = hayvan.yayin_tarihi + timedelta(days=60)
+    hayvan.olusturma_tarihi = hayvan.yayin_tarihi - timedelta(hours=3)
+    db.session.add(hayvan)
+    return hayvan
+
+
+def ornek_ilanlari_ekle(yazdir=print):
+    """
+    Eksik örnek ilanları ekler (idempotent; seed hesapları yoksa bir şey yapmaz):
+    yayında Melek, Paşa, Pofuduk; yuvasını bulmuş Minnoş ve Karamel (tamamlanmış sahiplendirme kaydıyla).
+    """
+    turler = {t.ad: t for t in db.session.scalars(db.select(HayvanTuru))}
+    eklenen = 0
+
+    for sahip_adi, tur_adi, yayin_gun, alanlar in YENI_ORNEK_ILANLAR:
+        sahip, tur = _ornek_kullanici(sahip_adi), turler.get(tur_adi)
+        if sahip is None or tur is None or _hayvan_var_mi(sahip, alanlar["ad"]):
             continue
-        kok = dosyalar.hayvan_fotografi_kaydet(resim)
-        hayvan.fotograflar.append(HayvanFotografi(dosya_adi=kok, kapak_mi=True, sira=0))
-        yazdir(f"  + {hayvan.ad}: fotoğraf eklendi ({dosya})")
-        return True
-    return False
+        _yeni_hayvan(sahip, tur, alanlar, IlanDurumu.YAYINDA, yayin_gun)
+        yazdir(f"  + Örnek ilan eklendi: {alanlar['ad']} ({tur_adi}, yayında)")
+        eklenen += 1
+
+    zaman = simdi()
+    for veren_adi, alan_adi, tur_adi, yayin_gun, teslim_gun, alanlar, basvuru_metni, guncelleme in YENI_ORNEK_SAHIPLENDIRMELER:
+        veren, yeni_sahip, tur = _ornek_kullanici(veren_adi), _ornek_kullanici(alan_adi), turler.get(tur_adi)
+        if veren is None or yeni_sahip is None or tur is None or _hayvan_var_mi(veren, alanlar["ad"]):
+            continue
+        hayvan = _yeni_hayvan(veren, tur, alanlar, IlanDurumu.SAHIPLENDIRILDI, yayin_gun)
+        hayvan.bitis_tarihi = zaman - timedelta(days=teslim_gun)
+        db.session.flush()
+
+        basvuru_gunu = zaman - timedelta(days=teslim_gun + 9)
+        basvuru = SahiplendirmeBasvurusu(
+            hayvan_id=hayvan.id, kullanici_id=yeni_sahip.id, sahip_id=veren.id,
+            durum=BasvuruDurumu.ONAYLANDI, aciklama=basvuru_metni, ev_tipi="Bahçeli ev" if tur_adi == "Köpek" else "Daire",
+            kvkk_onay_tarihi=basvuru_gunu, basvuru_tarihi=basvuru_gunu,
+            degerlendiren_id=veren.id, degerlendirme_tarihi=basvuru_gunu + timedelta(days=2),
+        )
+        db.session.add(basvuru)
+        db.session.flush()
+
+        teslim = zaman - timedelta(days=teslim_gun)
+        kayit = SahiplendirmeKaydi(
+            hayvan_id=hayvan.id, basvuru_id=basvuru.id, veren_id=veren.id, kullanici_id=yeni_sahip.id,
+            durum=SahiplendirmeDurumu.TAMAMLANDI, sahip_onay_tarihi=teslim - timedelta(hours=2),
+            yeni_sahip_onay_tarihi=teslim, teslim_tarihi=teslim,
+            sozlesme_surumu=SAHIPLENDIRME_SOZLESMESI_SURUMU, olusturma_tarihi=teslim - timedelta(hours=2),
+            takip_7_gonderildi=True, takip_30_gonderildi=teslim_gun >= 30,
+        )
+        db.session.add(kayit)
+        db.session.flush()
+        db.session.add(SahiplendirmeGuncellemesi(
+            kayit=kayit, yazan_id=yeni_sahip.id, tarih=teslim + timedelta(days=8), metin=guncelleme,
+        ))
+        yazdir(f"  + Örnek sahiplendirme eklendi: {alanlar['ad']} ({tur_adi}, yuvasını buldu)")
+        eklenen += 1
+
+    db.session.flush()
+    return eklenen
+
+
+def ornek_ilan_duzeltmeleri():
+    """
+    Örnek Duman ve Fındık ilanlarını fotoğraflarına uydurur (idempotent):
+    Duman yetişkin bir British Shorthair, Fındık yavru bir Van kedisi.
+    """
+    duman = db.session.scalar(db.select(Hayvan).where(Hayvan.ad == "Duman", Hayvan.cins == "British Shorthair"))
+    if duman is not None and (duman.dogum_tarihi is None or duman.dogum_tarihi > _ay_once(date.today(), 12)):
+        duman.dogum_tarihi = _ay_once(date.today(), 36)
+        duman.dogum_tarihi_tahmini = True
+        duman.kisirlastirildi = True
+        duman.sahiplendirme_nedeni = "Yeni ev sahibim evcil hayvan istemiyor; ay sonuna kadar yuva bulmam gerekiyor."
+        duman.karakter_notu = "Sakin, uysal ve kucak seven bir erkek kedi."
+    findik = db.session.scalar(db.select(Hayvan).where(Hayvan.ad == "Fındık", Hayvan.cins == "Van kedisi"))
+    if findik is not None and (findik.dogum_tarihi is None or findik.dogum_tarihi < _ay_once(date.today(), 8)):
+        findik.dogum_tarihi = _ay_once(date.today(), 5)
+        findik.dogum_tarihi_tahmini = True
 
 
 # ------------------------------------------------------------------ Karabaş → kuş ilanı
@@ -256,16 +414,6 @@ def sahiplendirme_deneyimlerini_tamamla():
 
 # ------------------------------------------------------------------ flask guncelle
 def guncelle(fotograflar=True, yazdir=print):
-    zaman = simdi()
-    bekleyenler = db.session.scalars(
-        db.select(Hayvan).where(Hayvan.durum == IlanDurumu.ONAY_BEKLIYOR)
-    ).all()
-    for hayvan in bekleyenler:
-        hayvan.durum = IlanDurumu.YAYINDA
-        hayvan.yayin_tarihi = zaman
-        hayvan.bitis_tarihi = zaman + timedelta(days=60)
-    yazdir(f"  + Onay bekleyen {len(bekleyenler)} ilan yayına alındı")
-
     asi_planini_uygula()
     yazdir("  + Aşı türleri ve türlere göre aşı karnesi listesi güncellendi")
 
@@ -274,26 +422,25 @@ def guncelle(fotograflar=True, yazdir=print):
     duman = db.session.scalar(db.select(Hayvan).where(Hayvan.ad == "Duman", Hayvan.cins.is_(None)))
     if duman is not None:
         duman.cins = "British Shorthair"
+    ornek_ilan_duzeltmeleri()
+
+    eklenen = ornek_ilanlari_ekle(yazdir)
+    yazdir(f"  + {eklenen} örnek ilan / sahiplendirme eklendi")
 
     eklenen = sahiplendirme_deneyimlerini_tamamla()
     yazdir(f"  + {eklenen} sahiplendirme, yeni sahibin bakım deneyimine eklendi")
     db.session.commit()
 
     if fotograflar:
-        anasayfa_fotografini_indir(yazdir)
-        for ad in ORNEK_FOTOGRAFLAR:
-            hayvan = db.session.scalar(
-                db.select(Hayvan).where(Hayvan.ad == ad, Hayvan.durum == IlanDurumu.YAYINDA)
-            )
-            if hayvan is not None and ornek_fotograf_ekle(hayvan, yazdir):
-                db.session.commit()
+        eklenen = ornek_fotograflarini_ekle(yazdir)
+        yazdir(f"  + {eklenen} örnek ilana fotoğraf eklendi")
 
 
 def cli_komutunu_kaydet(app):
     @app.cli.command("guncelle")
-    @click.option("--fotografsiz", is_flag=True, help="Örnek ilanlar için fotoğraf indirme.")
+    @click.option("--fotografsiz", is_flag=True, help="Örnek ilanlara fotoğraf ekleme.")
     def guncelle_komutu(fotografsiz):
-        """Veritabanını yeni sürüme taşır (aşı planı, kuş ilanı, örnek fotoğraflar)."""
+        """Veritabanını yeni sürüme taşır (aşı planı, örnek ilanlar ve fotoğraflar)."""
         click.echo("PatiPortal güncelleniyor…")
         guncelle(fotograflar=not fotografsiz, yazdir=click.echo)
         click.echo("Tamamlandı.")
