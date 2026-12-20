@@ -5,6 +5,17 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _yazma_durumu_temizle():
+    from app.services import yazma_durumu
+
+    with yazma_durumu._kilit:
+        yazma_durumu._kayitlar.clear()
+    yield
+    with yazma_durumu._kilit:
+        yazma_durumu._kayitlar.clear()
+
+
 @pytest.fixture
 def konusma(ilan_ekle, mehmet_istemci):
     """Ayşe'nin ilanı için Mehmet'in başvurusuyla açılmış konuşma; konuşma id'sini döner."""
