@@ -342,16 +342,19 @@ function olusturmaEylemleri(form, secici, kap) {
  */
 function basariEkrani(kap, hayvan, { taslak, asiBeyani, fotoHatasi }) {
   const duzenleAdresi = `/ilan-duzenle.html?id=${encodeURIComponent(hayvan.id)}`;
+  const onayda = hayvan.durum === 'onay_bekliyor';
   const asiDugmesi = !taslak && asiBeyani && asiBeyani !== 'bilinmiyor' && el('a', {
     class: 'btn btn-ana btn-buyuk', href: `${duzenleAdresi}#asi-bolumu`
   }, [ikon('asi'), 'Aşı bilgilerini ekle, sahiplenilme şansını artır']);
 
   icerikDegistir(kap, el('section', { class: 'basari-ekrani', role: 'status', 'aria-live': 'polite' }, [
     el('span', { class: 'basari-ekrani-ikon', 'aria-hidden': 'true' }, [ikon('onay')]),
-    el('h1', { tabindex: '-1', text: taslak ? 'Taslak kaydedildi' : 'İlan paylaşıldı' }),
+    el('h1', { tabindex: '-1', text: taslak ? 'Taslak kaydedildi' : onayda ? 'İlan onaya gönderildi' : 'İlan paylaşıldı' }),
     el('p', { text: taslak
-      ? `${hayvan.ad} ilanı taslak olarak kaydedildi. Hazır olduğunda yayınlayabilirsin.`
-      : `${hayvan.ad} için açtığın ilan şu an herkese açık.` }),
+      ? `${hayvan.ad} ilanı taslak olarak kaydedildi. Hazır olduğunda onaya gönderebilirsin.`
+      : onayda
+        ? `${hayvan.ad} ilanı moderatörlerimiz kontrol ettikten sonra yayına girecek. Onaylanınca sana bildirim göndereceğiz.`
+        : `${hayvan.ad} için açtığın ilan şu an herkese açık.` }),
     fotoHatasi && el('p', { class: 'form-hata', text: `Fotoğraflar yüklenemedi: ${fotoHatasi}. İlanı düzenleyerek tekrar ekleyebilirsin.` }),
     el('div', { class: 'basari-ekrani-eylemler' }, [
       asiDugmesi,
@@ -420,13 +423,15 @@ function duzenlemeEylemleri(form, hayvan, secici) {
 
   const eylemler = [kaydetDugmesi];
 
-  if (['taslak', 'reddedildi', 'onay_bekliyor'].includes(hayvan.durum)) {
-    const yayinla = el('button', { class: 'btn btn-cerceve btn-buyuk', type: 'button', text: hayvan.durum === 'reddedildi' ? 'Düzeltip yayınla' : 'Yayınla' });
+  if (['taslak', 'reddedildi'].includes(hayvan.durum)) {
+    const yayinla = el('button', { class: 'btn btn-cerceve btn-buyuk', type: 'button', text: hayvan.durum === 'reddedildi' ? 'Düzeltip onaya gönder' : 'Onaya gönder' });
     yayinla.addEventListener('click', () => calistir(yayinla, async () => {
       if (!(await kaydet())) return;
       try {
         const sonuc = await apiPost(`/api/animals/${hayvan.id}/yayinla`);
-        toast(sonuc?.durum === 'yayinda' ? 'İlanın yayında!' : 'İlan kaydedildi.', 'basari', 6000);
+        toast(sonuc?.durum === 'yayinda'
+          ? 'İlanın yayında!'
+          : 'İlanın moderatör onayına gönderildi. Onaylanınca yayına girecek.', 'basari', 7000);
         window.location.reload();
       } catch (hata) {
         toast(hataMetni(hata), 'hata', 7000);

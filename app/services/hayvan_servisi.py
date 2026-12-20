@@ -5,6 +5,7 @@
 import calendar
 from datetime import date, timedelta
 
+from flask import current_app
 from flask_login import current_user
 from sqlalchemy import exists, func, not_, or_
 from sqlalchemy.orm import joinedload, selectinload
@@ -26,6 +27,7 @@ from app.sabitler import (
     IlanDurumu,
     Islem,
     KapanmaNedeni,
+    SahiplendirmeDurumu,
 )
 from app.services import dosyalar
 from app.services.asi_servisi import asilari_tam_haritasi, asilari_tam_ifadesi
@@ -73,9 +75,15 @@ def ay_once(tarih_degeri, ay):
     return date(yil, ay_indeksi + 1, gun)
 
 
+def _onay_atlanir_mi():
+    """ILAN_ONAYI_ATLA açıksa veya ilanı moderatör/yönetici veriyorsa onay beklenmez."""
+    if current_app.config.get("ILAN_ONAYI_ATLA", False):
+        return True
+    return bool(current_user.is_authenticated and current_user.moderator_mu)
+
+
 def _yayina_al(hayvan):
-    """İlan moderatör onayı beklemeden hemen yayına girer; herkes görebilir.
-    Kurallara aykırı ilanlar şikayet üzerine moderatör tarafından kaldırılır."""
+    """İlanı hemen yayına alır (commit etmez)."""
     zaman = simdi()
     hayvan.durum = IlanDurumu.YAYINDA
     hayvan.yayin_tarihi = zaman
@@ -83,6 +91,20 @@ def _yayina_al(hayvan):
     hayvan.hatirlatma_gonderildi = False
     hayvan.moderasyon_notu = None
     logla(Islem.ILAN_ONAYLANDI, hayvan, f"{hayvan.ad} yayına alındı")
+
+
+def _onaya_gonder(hayvan):
+    """
+    İlanı moderatör onayına gönderir (commit etmez). İlan onaylanana kadar yalnızca sahibi
+    ve moderatörler görür; moderatör onaylayınca yayına girer (moderasyon_servisi.ilan_onayla).
+    """
+    if _onay_atlanir_mi():
+        _yayina_al(hayvan)
+        return
+    hayvan.durum = IlanDurumu.ONAY_BEKLIYOR
+    hayvan.moderasyon_notu = None
+    hayvan.moderator_id = None
+    logla(Islem.ILAN_ONAYA_GONDERILDI, hayvan, f"{hayvan.ad} ilanı moderatör onayına gönderildi")
 
 
 def _tur_kontrol(tur_id):
@@ -176,6 +198,43 @@ def hayvan_listesi(filtre, moderator_mu=False):
     }
 
 
+def yuvasini_bulanlar(limit=8):
+    """
+    Anasayfadaki "Yuvasını bulanlar" bölümü: sahiplendirilmiş hayvanlar, en son yuvasına
+    kavuşan önce. Her kayda yuvaya_kavusma_tarihi (tamamlanan teslimin tarihi) eklenir.
+    """
+    teslimler = (
+        db.select(
+            SahiplendirmeKaydi.hayvan_id.label("hayvan_id"),
+            func.max(SahiplendirmeKaydi.teslim_tarihi).label("teslim_tarihi"),
+        )
+        .where(SahiplendirmeKaydi.durum == SahiplendirmeDurumu.TAMAMLANDI)
+        .group_by(SahiplendirmeKaydi.hayvan_id)
+        .subquery()
+    )
+    kavusma = func.coalesce(teslimler.c.teslim_tarihi, Hayvan.guncelleme_tarihi)
+    satirlar = db.session.execute(
+        db.select(Hayvan, kavusma.label("kavusma"))
+        .outerjoin(teslimler, teslimler.c.hayvan_id == Hayvan.id)
+        .where(Hayvan.durum == IlanDurumu.SAHIPLENDIRILDI)
+        .order_by(kavusma.desc(), Hayvan.id.desc())
+        .limit(limit)
+        .options(*YUKLEME_SECENEKLERI)
+    ).unique().all()
+    toplam = int(
+        db.session.scalar(
+            db.select(func.count(Hayvan.id)).where(Hayvan.durum == IlanDurumu.SAHIPLENDIRILDI)
+        )
+        or 0
+    )
+
+    hayvanlar = [satir[0] for satir in satirlar]
+    sozlukler = hayvanlari_sozluge_cevir(hayvanlar)
+    for sozluk, satir in zip(sozlukler, satirlar):
+        sozluk["yuvaya_kavusma_tarihi"] = satir[1].isoformat() if satir[1] else None
+    return {"kayitlar": sozlukler, "toplam": toplam}
+
+
 def benim_ilanlarim(filtre):
     sorgu = db.select(Hayvan).where(Hayvan.sahip_id == current_user.id)
     if filtre.get("durum"):
@@ -252,7 +311,7 @@ def hayvan_ekle(veri):
     logla(Islem.HAYVAN_EKLENDI, hayvan, f"{hayvan.ad} ilanı oluşturuldu")
 
     if not taslak:
-        _yayina_al(hayvan)
+        _onaya_gonder(hayvan)
 
     db.session.commit()
     return hayvani_yukle(hayvan.id)
@@ -295,10 +354,12 @@ def hayvan_durumunu_degistir(hayvan, yeni_durum):
 
 def ilan_yayinla(hayvan):
     ilan_sahibi_kontrol(hayvan)
-    if hayvan.durum not in (IlanDurumu.TASLAK, IlanDurumu.REDDEDILDI, IlanDurumu.ONAY_BEKLIYOR):
-        raise ApiHatasi("Sadece taslak veya reddedilmiş ilanlar yayına alınabilir.", 409)
+    if hayvan.durum == IlanDurumu.ONAY_BEKLIYOR:
+        raise ApiHatasi("Bu ilan zaten moderatör onayı bekliyor.", 409)
+    if hayvan.durum not in (IlanDurumu.TASLAK, IlanDurumu.REDDEDILDI):
+        raise ApiHatasi("Sadece taslak veya reddedilmiş ilanlar yayına gönderilebilir.", 409)
 
-    _yayina_al(hayvan)
+    _onaya_gonder(hayvan)
     db.session.commit()
     return hayvan
 

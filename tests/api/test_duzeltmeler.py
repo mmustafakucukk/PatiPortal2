@@ -225,3 +225,40 @@ def test_ilan_onayi_atlanirsa_taslak_yine_yayinlanmaz(app, mehmet_istemci, ziyar
     yanit = mehmet_istemci.post("/api/animals", json={**_ilan_govdesi(veri), "taslak": True})
     assert yanit.get_json()["veri"]["durum"] == "taslak"
     assert ziyaretci.get(f"/api/animals/{yanit.get_json()['veri']['id']}").status_code == 404
+
+
+# ------------------------------------------------------------------ Moderatör onayı akışı
+def test_onay_bekleyen_ilan_tekrar_onaya_gonderilemez(mehmet_istemci, veri):
+    ilan = mehmet_istemci.post("/api/animals", json=_ilan_govdesi(veri)).get_json()["veri"]
+    assert ilan["durum"] == "onay_bekliyor"
+    assert mehmet_istemci.post(f"/api/animals/{ilan['id']}/yayinla").status_code == 409
+
+
+def test_taslak_ve_reddedilen_ilan_onaya_gider(mehmet_istemci, moderator_istemci, ziyaretci, veri):
+    taslak = mehmet_istemci.post("/api/animals", json={**_ilan_govdesi(veri), "taslak": True}).get_json()["veri"]
+    gonder = mehmet_istemci.post(f"/api/animals/{taslak['id']}/yayinla")
+    assert gonder.status_code == 200 and gonder.get_json()["veri"]["durum"] == "onay_bekliyor"
+
+    red = moderator_istemci.put(f"/api/moderation/animals/{taslak['id']}/reddet", json={"not_metni": "Fotoğraf ekleyin"})
+    assert red.get_json()["veri"]["durum"] == "reddedildi"
+    tekrar = mehmet_istemci.post(f"/api/animals/{taslak['id']}/yayinla")
+    assert tekrar.get_json()["veri"]["durum"] == "onay_bekliyor"
+    assert ziyaretci.get(f"/api/animals/{taslak['id']}").status_code == 404
+
+    onay = moderator_istemci.put(f"/api/moderation/animals/{taslak['id']}/onayla", json={})
+    assert onay.get_json()["veri"]["durum"] == "yayinda"
+    assert ziyaretci.get(f"/api/animals/{taslak['id']}").status_code == 200
+
+
+def test_moderatorun_kendi_ilani_onay_beklemez(moderator_istemci, veri):
+    yanit = moderator_istemci.post("/api/animals", json=_ilan_govdesi(veri))
+    assert yanit.status_code == 201
+    assert yanit.get_json()["veri"]["durum"] == "yayinda"
+
+
+def test_yuvasini_bulanlar_herkese_acik(ziyaretci):
+    yanit = ziyaretci.get("/api/animals/yuvasini-bulanlar?limit=50")
+    assert yanit.status_code == 200
+    veri = yanit.get_json()["veri"]
+    assert isinstance(veri["kayitlar"], list) and "toplam" in veri
+    assert all(h["durum"] == "sahiplendirildi" for h in veri["kayitlar"])
